@@ -1,81 +1,79 @@
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+"use client";
 
-export default function Home() {
+import { useState } from "react";
+import { AppLayout } from "@/layout/AppLayout";
+import { DataCatalogView } from "@/components/views/DataCatalogView";
+import { ColumnDetailView } from "@/components/views/ColumnDetailView";
+import { ChatView } from "@/components/views/ChatView";
+import { DataLineageView } from "@/components/views/DataLineageView";
+import { Dataset, Column } from "@/data/mockData";
+
+type View = "catalog" | "lineage" | "chat" | "users" | "settings" | "column-detail";
+
+export default function App() {
+  const [currentView, setCurrentView] = useState<View>("catalog");
+  const [selectedDataset, setSelectedDataset] = useState<Dataset | null>(null);
+  const [selectedColumn, setSelectedColumn] = useState<Column | null>(null);
+
+  const handleNavigate = (view: string) => {
+    setCurrentView(view as View);
+    // Reset selection when navigating away from column detail
+    if (view !== "column-detail") {
+      setSelectedDataset(null);
+      setSelectedColumn(null);
+    }
+  };
+
+  const handleViewColumn = (dataset: Dataset, column: Column) => {
+    setSelectedDataset(dataset);
+    setSelectedColumn(column);
+    setCurrentView("column-detail");
+  };
+
+  const handleBackToCatalog = () => {
+    setCurrentView("catalog");
+    setSelectedDataset(null);
+    setSelectedColumn(null);
+  };
+
+  const renderCurrentView = () => {
+    switch (currentView) {
+      case "catalog":
+        return <DataCatalogView onViewColumn={handleViewColumn} />;
+      case "lineage":
+        return <DataLineageView />;
+      case "chat":
+        return <ChatView />;
+      case "column-detail":
+        return selectedDataset && selectedColumn ? (
+          <ColumnDetailView
+            dataset={selectedDataset}
+            column={selectedColumn}
+            onBack={handleBackToCatalog}
+          />
+        ) : (
+          <DataCatalogView onViewColumn={handleViewColumn} />
+        );
+      case "users":
+        return (
+          <div className="flex items-center justify-center h-64">
+            <p className="text-muted-foreground">Users management coming soon...</p>
+          </div>
+        );
+      case "settings":
+        return (
+          <div className="flex items-center justify-center h-64">
+            <p className="text-muted-foreground">Settings panel coming soon...</p>
+          </div>
+        );
+      default:
+        return <DataCatalogView onViewColumn={handleViewColumn} />;
+    }
+  };
+
   return (
-    <div className="container mx-auto p-8 max-w-4xl">
-      <h1 className="text-3xl font-bold mb-8">AI Data Catalog</h1>
-      
-      <div className="space-y-8">
-        <section>
-          <h2 className="text-2xl font-semibold mb-4">Dataset Documentation</h2>
-          <Accordion type="single" collapsible className="w-full">
-            <AccordionItem value="item-1">
-              <AccordionTrigger>Customer Data Schema</AccordionTrigger>
-              <AccordionContent>
-                <div className="space-y-2">
-                  <p><strong>Description:</strong> Customer demographic and profile information</p>
-                  <p><strong>Source:</strong> CRM System</p>
-                  <p><strong>Update Frequency:</strong> Daily</p>
-                  <p><strong>Fields:</strong> customer_id, name, email, created_at, last_login</p>
-                </div>
-              </AccordionContent>
-            </AccordionItem>
-            
-            <AccordionItem value="item-2">
-              <AccordionTrigger>Sales Transactions</AccordionTrigger>
-              <AccordionContent>
-                <div className="space-y-2">
-                  <p><strong>Description:</strong> All sales transaction records</p>
-                  <p><strong>Source:</strong> E-commerce Platform</p>
-                  <p><strong>Update Frequency:</strong> Real-time</p>
-                  <p><strong>Fields:</strong> transaction_id, customer_id, amount, product_id, timestamp</p>
-                </div>
-              </AccordionContent>
-            </AccordionItem>
-            
-            <AccordionItem value="item-3">
-              <AccordionTrigger>Product Catalog</AccordionTrigger>
-              <AccordionContent>
-                <div className="space-y-2">
-                  <p><strong>Description:</strong> Complete product inventory and metadata</p>
-                  <p><strong>Source:</strong> Product Management System</p>
-                  <p><strong>Update Frequency:</strong> Hourly</p>
-                  <p><strong>Fields:</strong> product_id, name, category, price, stock_quantity</p>
-                </div>
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
-        </section>
-
-        <section>
-          <h2 className="text-2xl font-semibold mb-4">Data Quality Reports</h2>
-          <Accordion type="single" collapsible className="w-full">
-            <AccordionItem value="quality-1">
-              <AccordionTrigger>Data Completeness Report</AccordionTrigger>
-              <AccordionContent>
-                <div className="space-y-2">
-                  <p><strong>Status:</strong> ✅ Passed</p>
-                  <p><strong>Completeness Score:</strong> 98.5%</p>
-                  <p><strong>Missing Fields:</strong> 2 records missing email addresses</p>
-                  <p><strong>Last Checked:</strong> 2 hours ago</p>
-                </div>
-              </AccordionContent>
-            </AccordionItem>
-            
-            <AccordionItem value="quality-2">
-              <AccordionTrigger>Data Freshness Report</AccordionTrigger>
-              <AccordionContent>
-                <div className="space-y-2">
-                  <p><strong>Status:</strong> ⚠️ Warning</p>
-                  <p><strong>Freshness Score:</strong> 87%</p>
-                  <p><strong>Stale Records:</strong> 45 records older than 24 hours</p>
-                  <p><strong>Last Updated:</strong> 1 hour ago</p>
-                </div>
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
-        </section>
-      </div>
-    </div>
+    <AppLayout currentView={currentView} onNavigate={handleNavigate}>
+      {renderCurrentView()}
+    </AppLayout>
   );
 }
