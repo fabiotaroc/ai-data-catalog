@@ -6,6 +6,7 @@ import { DataCatalogView } from "@/components/views/DataCatalogView";
 import { ColumnDetailView } from "@/components/views/ColumnDetailView";
 import { ChatView } from "@/components/views/ChatView";
 import { DataLineageView } from "@/components/views/DataLineageView";
+import { GitHubSettingsView } from "@/components/views/GitHubSettingsView";
 import { Dataset, Column } from "@/data/mockData";
 
 type View = "catalog" | "lineage" | "chat" | "users" | "settings" | "column-detail";
@@ -61,11 +62,7 @@ export default function App() {
           </div>
         );
       case "settings":
-        return (
-          <div className="flex items-center justify-center h-64">
-            <p className="text-muted-foreground">Settings panel coming soon...</p>
-          </div>
-        );
+        return <GitHubSettingsView />;
       default:
         return <DataCatalogView onViewColumn={handleViewColumn} />;
     }

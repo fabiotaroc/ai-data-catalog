@@ -7,6 +7,21 @@ export interface Dataset {
     lastUpdated: string;
     rowCount: number;
     columns: Column[];
+    // GitHub/dbt integration fields
+    source?: 'database' | 'dbt_model' | 'manual';
+    githubInfo?: {
+      repo: string;
+      path: string;
+      branch: string;
+      sha: string;
+      url: string;
+    };
+    dbtInfo?: {
+      materializations: string;
+      tags: string[];
+      dependencies: string[];
+      rawSql?: string;
+    };
   }
   
   export interface Column {
@@ -19,6 +34,35 @@ export interface Dataset {
     isNullable: boolean;
     dataQuality: number;
     lineage: LineageNode[];
+  }
+
+  // New interface for dbt models
+  export interface DbtModel {
+    id: string;
+    name: string;
+    fileName: string;
+    description: string;
+    path: string;
+    sha: string;
+    materializations: string;
+    tags: string[];
+    dependencies: string[];
+    columns: Array<{ name: string; description: string; type?: string }>;
+    rawSql: string;
+    lastUpdated: string;
+    repository: string;
+    branch: string;
+  }
+
+  // New interface for GitHub repository configuration
+  export interface GitHubConfig {
+    owner: string;
+    repo: string;
+    branch: string;
+    token: string;
+    modelsPath: string;
+    isConnected: boolean;
+    lastSync?: string;
   }
   
   export interface LineageNode {
