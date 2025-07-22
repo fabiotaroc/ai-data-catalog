@@ -1,5 +1,11 @@
 # Development Checklist
 
+- [x] Clerk Auth (custom domain required for production)
+- [ ] Database to store user's tables definitions and models
+- 
+- [ ] Database to store AI chat history
+
+
 ## 1. AI Agent & Tooling Architecture
 
 - [ ] Implement core LLM for intent parsing and prompt orchestration
@@ -9,7 +15,7 @@
   - [ ] Add support for BigQuery metadata reading 
   - [ ] Add support for Hive metadata reading
 - [ ] Create ETL Job Explorer
-  - [ ] Add GitHub SQL model parser
+  - [ ] Add GitHub SQaL model parser
   - [ ] Add Airflow DAG parser
 - [ ] Implement Catalog Reader with RAG capabilities
 - [ ] Build SQL Query Generator
