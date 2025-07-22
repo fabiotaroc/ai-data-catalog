@@ -62,6 +62,15 @@ The application now supports GitHub integration to automatically sync dbt models
 Create a `.env.local` file in your project root with the following variables:
 
 ```bash
+# Clerk Authentication (already configured)
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_
+CLERK_SECRET_KEY=sk_test_
+
+# Supabase Configuration
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url_here
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key_here
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key_here
+
 # GitHub Integration Configuration
 GITHUB_TOKEN=your_github_personal_access_token_here
 GITHUB_OWNER=your-github-username-or-org
@@ -73,7 +82,27 @@ DBT_MODELS_PATH=models
 DBT_DOCS_PATH=target
 ```
 
-### **2. GitHub Personal Access Token**
+### **2. Supabase Database Setup**
+
+1. **Create a Supabase Project:**
+   - Go to [supabase.com](https://supabase.com)
+   - Click "New Project" and create your project
+   - Note down your project URL and API keys
+
+2. **Run Database Schema:**
+   - In your Supabase dashboard, go to SQL Editor
+   - Copy and paste the contents of `database/schema.sql`
+   - Run the SQL to create all necessary tables
+
+3. **Get Your Supabase Credentials:**
+   - **Project URL**: Found in Settings > General
+   - **Anon Key**: Found in Settings > API
+   - **Service Role Key**: Found in Settings > API (keep this secret!)
+
+4. **Update Environment Variables:**
+   - Replace the placeholder values in `.env.local` with your actual Supabase credentials
+
+### **3. GitHub Personal Access Token**
 
 1. Go to [GitHub Settings > Personal Access Tokens](https://github.com/settings/tokens)
 2. Click "Generate new token (classic)"
@@ -82,9 +111,9 @@ DBT_DOCS_PATH=target
    - `repo` (Full control of private repositories)
    - `public_repo` (Access to public repositories)
 5. Click "Generate token" and copy the token
-6. Add it to your `.env.local` file as `GITHUB_TOKEN`
+6. Use this token in the GitHub Settings form in the app
 
-### **3. Configure Repository**
+### **4. Configure Repository**
 
 1. Navigate to Settings in the application
 2. Enter your GitHub repository details:
@@ -92,10 +121,22 @@ DBT_DOCS_PATH=target
    - **Repository Name**: The name of your dbt repository
    - **Branch**: The branch containing your dbt models (usually `main`)
    - **Models Path**: Path to your dbt models directory (usually `models`)
+   - **GitHub Token**: Your personal access token
 3. Click "Test Connection" to verify the integration
 4. Click "Sync Models" to import your dbt models
 
-### **4. Features**
+### **5. Database Features**
+
+With Supabase integration, your app now provides:
+
+- **Persistent Storage**: dbt models are saved to your database and persist between sessions
+- **User-Specific Data**: Each user's models are private and secure
+- **Multi-Repository Support**: Users can connect multiple GitHub repositories
+- **Sync History**: Track when models were last synced
+- **Performance**: Fast queries with proper indexing
+- **Security**: Row-level security ensures data isolation between users
+
+### **6. Features**
 
 The GitHub integration provides:
 
@@ -106,7 +147,7 @@ The GitHub integration provides:
 - **Real-time Sync**: Manual sync with your GitHub repository
 - **GitHub Links**: Direct links to view model files on GitHub
 
-### **5. Supported dbt Features**
+### **7. Supported dbt Features**
 
 The parser currently supports:
 
@@ -117,7 +158,7 @@ The parser currently supports:
 - Basic materialization settings
 - Model tags and metadata
 
-### **6. Next Steps**
+### **8. Next Steps**
 
 After setting up GitHub integration:
 

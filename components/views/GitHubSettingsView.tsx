@@ -137,6 +137,8 @@ export function GitHubSettingsView() {
           models: data.models || [],
           repository: `${config.owner.trim()}/${config.repo.trim()}`,
           branch: config.branch,
+          owner: config.owner.trim(),
+          repo: config.repo.trim(),
         }),
       });
 
