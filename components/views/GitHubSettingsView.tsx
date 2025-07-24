@@ -111,30 +111,45 @@ export function GitHubSettingsView() {
     setError('');
 
     try {
-      // First, fetch models from GitHub
-      const response = await fetch(
-        `/api/github/models?owner=${encodeURIComponent(config.owner.trim())}&repo=${encodeURIComponent(config.repo.trim())}&branch=${config.branch}&token=${encodeURIComponent(config.token.trim())}`
-      );
+      // Fetch both models and sources from GitHub
+      const [modelsResponse, sourcesResponse] = await Promise.all([
+        fetch(
+          `/api/github/models?owner=${encodeURIComponent(config.owner.trim())}&repo=${encodeURIComponent(config.repo.trim())}&branch=${config.branch}&token=${encodeURIComponent(config.token.trim())}`
+        ),
+        fetch(
+          `/api/github/sources?owner=${encodeURIComponent(config.owner.trim())}&repo=${encodeURIComponent(config.repo.trim())}&branch=${config.branch}&token=${encodeURIComponent(config.token.trim())}`
+        )
+      ]);
       
-      const data = await response.json();
+      const [modelsData, sourcesData] = await Promise.all([
+        modelsResponse.json(),
+        sourcesResponse.json()
+      ]);
       
-      if (!response.ok) {
-        if (response.status === 401) {
+      if (!modelsResponse.ok) {
+        if (modelsResponse.status === 401) {
           throw new Error('Invalid GitHub token. Please check your token and try again.');
-        } else if (response.status === 404) {
+        } else if (modelsResponse.status === 404) {
           throw new Error('Repository or models directory not found.');
         }
-        throw new Error(data.error || 'Failed to sync models');
+        throw new Error(modelsData.error || 'Failed to sync models');
       }
 
-      // Then, store them server-side
+      // Sources API might return 404 if no source files exist, which is okay
+      let sources = [];
+      if (sourcesResponse.ok) {
+        sources = sourcesData.sources || [];
+      }
+
+      // Store both models and sources server-side
       const storeResponse = await fetch('/api/models/sync', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          models: data.models || [],
+          models: modelsData.models || [],
+          sources: sources,
           repository: `${config.owner.trim()}/${config.repo.trim()}`,
           branch: config.branch,
           owner: config.owner.trim(),
@@ -145,12 +160,17 @@ export function GitHubSettingsView() {
       const storeData = await storeResponse.json();
       
       if (!storeResponse.ok) {
-        throw new Error(storeData.error || 'Failed to store models');
+        throw new Error(storeData.error || 'Failed to store data');
       }
 
-      setModels(data.models || []);
+      setModels(modelsData.models || []);
       setConfig(prev => ({ ...prev, lastSync: new Date().toISOString() }));
-      setSuccess(`Successfully synced and stored ${data.count || 0} dbt models`);
+      
+      const modelsCount = modelsData.count || 0;
+      const sourcesCount = sources.length;
+      const totalCount = modelsCount + sourcesCount;
+      
+      setSuccess(`Successfully synced and stored ${modelsCount} dbt models and ${sourcesCount} source definitions (${totalCount} total)`);
       
     } catch (err: any) {
       setError(err.message);

@@ -5,36 +5,38 @@ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { mockDatasets, DbtModel } from "@/data/mockData";
+import { mockDatasets, DbtModel, DbtSource } from "@/data/mockData";
 import { GitBranch, Database, ArrowRight, Zap, Eye, ExternalLink } from "lucide-react";
 
 export function DataLineageView() {
   const [selectedTable, setSelectedTable] = useState<string>("");
   const [selectedColumn, setSelectedColumn] = useState<string>("");
   const [dbtModels, setDbtModels] = useState<DbtModel[]>([]);
+  const [dbtSources, setDbtSources] = useState<DbtSource[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
 
-  // Fetch stored dbt models
+  // Fetch stored dbt models and sources
   useEffect(() => {
-    const fetchStoredModels = async () => {
+    const fetchStoredData = async () => {
       setIsLoadingModels(true);
       try {
         const response = await fetch('/api/models/sync');
         if (response.ok) {
           const data = await response.json();
           setDbtModels(data.models || []);
+          setDbtSources(data.sources || []);
         }
       } catch (error) {
-        console.error('Error fetching stored models:', error);
+        console.error('Error fetching stored data:', error);
       } finally {
         setIsLoadingModels(false);
       }
     };
 
-    fetchStoredModels();
+    fetchStoredData();
   }, []);
 
-  // Combine mock datasets and dbt models for selection
+  // Combine mock datasets, dbt models, and source tables for selection
   const allDatasets = [
     ...mockDatasets.map(d => ({
       id: d.id,
@@ -61,7 +63,28 @@ export function DataLineageView() {
         lineage: [],
       })),
       source: m
-    }))
+    })),
+    // Add source tables as individual datasets
+    ...dbtSources.flatMap(s => 
+      s.tables.map(table => ({
+        id: `${s.id}_${table.name}`,
+        name: table.name,
+        database: s.schema,
+        type: 'source' as const,
+        columns: table.columns.map((col, index) => ({
+          id: `${s.id}_${table.name}_col_${index}`,
+          name: col.name,
+          type: col.type || 'UNKNOWN',
+          description: col.description,
+          businessDefinition: col.description,
+          isPrimaryKey: false,
+          isNullable: true,
+          dataQuality: 100,
+          lineage: [],
+        })),
+        source: { ...s, tableName: table.name, tableData: table }
+      }))
+    )
   ];
 
   const getSelectedDataset = () => {
@@ -73,15 +96,55 @@ export function DataLineageView() {
     return dataset?.columns.find(c => c.name === selectedColumn);
   };
 
-  const getDbtModelDependencies = (modelName: string): Array<{id: string, name: string, type: string}> => {
+  const getDbtModelDependencies = (modelName: string): Array<{id: string, name: string, type: string, sourceType?: string, isResolved?: boolean}> => {
     const model = dbtModels.find(m => m.name === modelName);
     if (!model) return [];
     
-    return model.dependencies.map((dep, index) => ({
-      id: `dep_${index}`,
-      name: dep,
-      type: 'dbt_model'
-    }));
+    const deps: Array<{id: string, name: string, type: string, sourceType?: string, isResolved?: boolean}> = [];
+    
+    // Add ref() and source() dependencies
+    model.dependencies.forEach((dep, index) => {
+      // Check if this is a source reference (contains a dot and matches a source table)
+      if (dep.includes('.')) {
+        const [schemaName, tableName] = dep.split('.');
+        
+        // Look for matching source table
+        const sourceTable = dbtSources.find(s => 
+          s.schema === schemaName && s.tables.some(t => t.name === tableName)
+        );
+        
+        if (sourceTable) {
+          deps.push({
+            id: `source_${index}`,
+            name: dep,
+            type: 'source',
+            sourceType: 'source_table',
+            isResolved: true
+          });
+        } else {
+          // Direct table reference (not defined in sources.yml)
+          deps.push({
+            id: `direct_${index}`,
+            name: dep,
+            type: 'direct_table',
+            sourceType: 'direct_reference',
+            isResolved: false
+          });
+        }
+      } else {
+        // dbt model reference
+        const referencedModel = dbtModels.find(m => m.name === dep);
+        deps.push({
+          id: `ref_${index}`,
+          name: dep,
+          type: 'dbt_model',
+          sourceType: 'dbt_ref',
+          isResolved: !!referencedModel
+        });
+      }
+    });
+    
+    return deps;
   };
 
   const getLineageIcon = (type: string) => {
@@ -90,7 +153,26 @@ export function DataLineageView() {
       case 'transformation': return <Zap className="w-5 h-5 text-orange-500" />;
       case 'destination': return <Database className="w-5 h-5 text-green-500" />;
       case 'dbt_model': return <GitBranch className="w-5 h-5 text-purple-500" />;
+      case 'direct_table': return <Database className="w-5 h-5 text-amber-600" />;
       default: return <Database className="w-5 h-5" />;
+    }
+  };
+
+  const getTypeLabel = (dep: {type: string, sourceType?: string}) => {
+    switch (dep.type) {
+      case 'dbt_model': return 'dbt Model';
+      case 'source': return 'Source Table';
+      case 'direct_table': return 'Direct Reference';
+      default: return dep.type;
+    }
+  };
+
+  const getTypeBadgeVariant = (type: string) => {
+    switch (type) {
+      case 'dbt_model': return 'default';
+      case 'source': return 'secondary';
+      case 'direct_table': return 'outline';
+      default: return 'outline';
     }
   };
 
@@ -145,6 +227,22 @@ export function DataLineageView() {
                             </div>
                           </SelectItem>
                         ))}
+                      </>
+                    )}
+                    {dbtSources.length > 0 && (
+                      <>
+                        <div className="px-2 py-1 text-xs font-medium text-muted-foreground">Source Tables</div>
+                        {dbtSources.flatMap((source) =>
+                          source.tables.map((table) => (
+                            <SelectItem key={`${source.id}_${table.name}`} value={`${source.schema}.${table.name}`}>
+                              <div className="flex items-center gap-2">
+                                <Database className="w-4 h-4 text-blue-500" />
+                                {source.schema}.{table.name}
+                                <Badge variant="outline" className="text-xs">source</Badge>
+                              </div>
+                            </SelectItem>
+                          ))
+                        )}
                       </>
                     )}
                   </div>
@@ -228,18 +326,34 @@ export function DataLineageView() {
                     <div className="flex items-center gap-4 pb-4 min-w-max">
                       {getDbtModelDependencies(selectedDataset.name).map((dep, index) => (
                         <div key={dep.id} className="flex items-center gap-4">
-                          <Card className="min-w-[200px] border-purple-200">
+                          <Card className={`min-w-[200px] ${
+                            dep.type === 'source' 
+                              ? 'border-blue-200 bg-blue-50' 
+                              : dep.type === 'dbt_model' 
+                                ? 'border-purple-200 bg-purple-50'
+                                : 'border-amber-200 bg-amber-50'
+                          }`}>
                             <CardContent className="p-4">
                               <div className="flex items-center gap-2 mb-2">
-                                <GitBranch className="w-4 h-4 text-purple-500" />
-                                <Badge variant="outline" className="text-purple-700">
-                                  Upstream Model
+                                {getLineageIcon(dep.type)}
+                                <Badge variant={getTypeBadgeVariant(dep.type)} className="capitalize">
+                                  {getTypeLabel(dep)}
                                 </Badge>
+                                {!dep.isResolved && (
+                                  <Badge variant="outline" className="text-red-600 border-red-200">
+                                    Unresolved
+                                  </Badge>
+                                )}
                               </div>
                               <h5 className="font-medium">{dep.name}</h5>
                               <p className="text-sm text-muted-foreground">
-                                dbt.{dep.name}
+                                {dep.type === 'dbt_model' ? `dbt.${dep.name}` : dep.name}
                               </p>
+                              {dep.type === 'source' && dep.isResolved && (
+                                <p className="text-xs text-blue-600 mt-1">
+                                  Defined in sources.yml
+                                </p>
+                              )}
                             </CardContent>
                           </Card>
                           <ArrowRight className="w-6 h-6 text-muted-foreground flex-shrink-0" />
@@ -355,29 +469,51 @@ export function DataLineageView() {
           <CardTitle>Legend</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="flex items-center gap-2">
-              <Database className="w-4 h-4 text-blue-500" />
-              <span className="text-sm">Source System</span>
+          <div className="space-y-4">
+            <div>
+              <h4 className="text-sm font-medium mb-2">Column Lineage Types</h4>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="flex items-center gap-2">
+                  <Database className="w-4 h-4 text-blue-500" />
+                  <span className="text-sm">Source System</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-orange-500" />
+                  <span className="text-sm">Transformation</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Database className="w-4 h-4 text-green-500" />
+                  <span className="text-sm">Destination</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <GitBranch className="w-4 h-4 text-purple-500" />
+                  <span className="text-sm">dbt Model</span>
+                </div>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Zap className="w-4 h-4 text-orange-500" />
-              <span className="text-sm">Transformation</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Database className="w-4 h-4 text-green-500" />
-              <span className="text-sm">Destination</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <GitBranch className="w-4 h-4 text-purple-500" />
-              <span className="text-sm">dbt Model</span>
+            <div>
+              <h4 className="text-sm font-medium mb-2">dbt Dependency Types</h4>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="flex items-center gap-2">
+                  <GitBranch className="w-4 h-4 text-purple-500" />
+                  <span className="text-sm">dbt ref() - Model Reference</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Database className="w-4 h-4 text-blue-500" />
+                  <span className="text-sm">dbt source() - Source Table</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Database className="w-4 h-4 text-amber-600" />
+                  <span className="text-sm">Direct SQL - schema.table</span>
+                </div>
+              </div>
             </div>
           </div>
         </CardContent>
       </Card>
 
       {/* Quick Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <Card>
           <CardContent className="p-4">
             <div className="text-2xl font-bold">{mockDatasets.length}</div>
@@ -393,8 +529,17 @@ export function DataLineageView() {
         <Card>
           <CardContent className="p-4">
             <div className="text-2xl font-bold">
+              {dbtSources.reduce((sum, s) => sum + s.tables.length, 0)}
+            </div>
+            <p className="text-sm text-muted-foreground">Source Tables</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-2xl font-bold">
               {mockDatasets.reduce((sum, d) => sum + d.columns.length, 0) + 
-               dbtModels.reduce((sum, m) => sum + m.columns.length, 0)}
+               dbtModels.reduce((sum, m) => sum + m.columns.length, 0) +
+               dbtSources.reduce((sum, s) => sum + s.tables.reduce((tSum, t) => tSum + t.columns.length, 0), 0)}
             </div>
             <p className="text-sm text-muted-foreground">Total Columns</p>
           </CardContent>
@@ -404,7 +549,7 @@ export function DataLineageView() {
             <div className="text-2xl font-bold">
               {dbtModels.reduce((sum, m) => sum + m.dependencies.length, 0)}
             </div>
-            <p className="text-sm text-muted-foreground">Model Dependencies</p>
+            <p className="text-sm text-muted-foreground">Dependencies</p>
           </CardContent>
         </Card>
       </div>

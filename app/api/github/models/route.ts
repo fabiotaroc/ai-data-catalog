@@ -10,6 +10,8 @@ function parseDbtModel(content: string, fileName: string) {
     description: '',
     columns: [] as Array<{ name: string; description: string; type?: string }>,
     dependencies: [] as string[],
+    sources: [] as Array<{ schema: string; table: string }>,
+    directTableRefs: [] as string[],
     materializations: '',
     tags: [] as string[],
     rawSql: content,
@@ -50,11 +52,52 @@ function parseDbtModel(content: string, fileName: string) {
       model.description = line.replace(/^--\s*description:?\s*/i, '');
     }
 
-    // Parse dependencies (FROM and JOIN clauses)
-    if (line.match(/(?:from|join)\s+(?:{{?\s*)?ref\s*\(\s*['"]([^'"]+)['"]\s*\)/i)) {
-      const match = line.match(/(?:from|join)\s+(?:{{?\s*)?ref\s*\(\s*['"]([^'"]+)['"]\s*\)/i);
-      if (match && !model.dependencies.includes(match[1])) {
+    // Parse ref() dependencies (FROM and JOIN clauses)
+    const refMatches = line.matchAll(/(?:from|join)\s+(?:{{?\s*)?ref\s*\(\s*['"]([^'"]+)['"]\s*\)(?:\s*}})?/gi);
+    for (const match of refMatches) {
+      if (!model.dependencies.includes(match[1])) {
         model.dependencies.push(match[1]);
+      }
+    }
+
+    // Parse source() dependencies
+    const sourceMatches = line.matchAll(/(?:from|join)\s+(?:{{?\s*)?source\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*\)(?:\s*}})?/gi);
+    for (const match of sourceMatches) {
+      const sourceRef = { schema: match[1], table: match[2] };
+      if (!model.sources.find(s => s.schema === sourceRef.schema && s.table === sourceRef.table)) {
+        model.sources.push(sourceRef);
+        // Also add to dependencies for backward compatibility
+        const sourceName = `${match[1]}.${match[2]}`;
+        if (!model.dependencies.includes(sourceName)) {
+          model.dependencies.push(sourceName);
+        }
+      }
+    }
+
+    // Parse direct table references (schema.table format)
+    // Look for patterns like "from schema.table" or "join schema.table"
+    const directTableMatches = line.matchAll(/(?:from|join)\s+([a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z_][a-zA-Z0-9_]*)\s*(?:as\s+[a-zA-Z_][a-zA-Z0-9_]*\s*)?(?:on|where|group|order|limit|$|;)/gi);
+    for (const match of directTableMatches) {
+      const tableName = match[1];
+      // Avoid capturing things that look like functions or other SQL constructs
+      if (!tableName.includes('(') && !tableName.includes(')') && !model.directTableRefs.includes(tableName)) {
+        model.directTableRefs.push(tableName);
+        // Also add to dependencies for backward compatibility
+        if (!model.dependencies.includes(tableName)) {
+          model.dependencies.push(tableName);
+        }
+      }
+    }
+
+    // Also check for table references in WHERE clauses and subqueries
+    const subqueryMatches = line.matchAll(/\(\s*select.*?from\s+([a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z_][a-zA-Z0-9_]*)/gi);
+    for (const match of subqueryMatches) {
+      const tableName = match[1];
+      if (!model.directTableRefs.includes(tableName)) {
+        model.directTableRefs.push(tableName);
+        if (!model.dependencies.includes(tableName)) {
+          model.dependencies.push(tableName);
+        }
       }
     }
 

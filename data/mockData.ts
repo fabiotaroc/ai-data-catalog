@@ -54,6 +54,32 @@ export interface Dataset {
     branch: string;
   }
 
+  // New interface for dbt sources
+  export interface DbtSource {
+    id: string;
+    name: string;
+    schema: string;
+    description: string;
+    fileName: string;
+    path: string;
+    sha: string;
+    tables: Array<{
+      name: string;
+      description: string;
+      columns: Array<{
+        name: string;
+        description: string;
+        type: string;
+        tests: string[];
+      }>;
+      tags: string[];
+    }>;
+    rawYaml: string;
+    lastUpdated: string;
+    repository: string;
+    branch: string;
+  }
+
   // New interface for GitHub repository configuration
   export interface GitHubConfig {
     owner: string;

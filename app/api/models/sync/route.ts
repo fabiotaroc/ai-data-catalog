@@ -54,6 +54,25 @@ function convertToDbModel(githubModel: any, repository: string, branch: string, 
   };
 }
 
+// Convert GitHub dbt source data to our database format
+function convertToDbSource(githubSource: any, repository: string, branch: string, userId: string, repositoryId: string) {
+  return {
+    user_id: userId,
+    repository_id: repositoryId,
+    source_id: `${repository.replace('/', '_')}_${githubSource.name}`,
+    name: githubSource.name,
+    schema_name: githubSource.schema,
+    description: githubSource.description || '',
+    file_name: githubSource.fileName,
+    path: githubSource.path,
+    sha: githubSource.sha,
+    tables: githubSource.tables || [],
+    raw_yaml: githubSource.rawYaml || '',
+    repository,
+    branch,
+  };
+}
+
 export async function POST(request: NextRequest) {
   try {
     const { userId: clerkUserId } = await auth();
@@ -65,7 +84,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { models, repository, branch, owner, repo } = await request.json();
+    const { models, sources, repository, branch, owner, repo } = await request.json();
     
     if (!models || !Array.isArray(models)) {
       return NextResponse.json(
@@ -101,37 +120,69 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Delete existing models from the same repository
-    await supabaseAdmin
-      .from('dbt_models')
-      .delete()
-      .eq('user_id', user.id)
-      .eq('repository_id', repositoryRecord.id);
+    // Delete existing models and sources from the same repository
+    await Promise.all([
+      supabaseAdmin
+        .from('dbt_models')
+        .delete()
+        .eq('user_id', user.id)
+        .eq('repository_id', repositoryRecord.id),
+      supabaseAdmin
+        .from('dbt_sources')
+        .delete()
+        .eq('user_id', user.id)
+        .eq('repository_id', repositoryRecord.id)
+    ]);
 
     // Convert and insert new models
     const dbModels = models.map((model: any) => 
       convertToDbModel(model, repository, branch, user.id, repositoryRecord.id)
     );
 
-    if (dbModels.length > 0) {
-      const { error: insertError } = await supabaseAdmin
-        .from('dbt_models')
-        .insert(dbModels);
+    // Convert and insert new sources
+    const dbSources = (sources || []).map((source: any) => 
+      convertToDbSource(source, repository, branch, user.id, repositoryRecord.id)
+    );
 
-      if (insertError) {
-        console.error('Error inserting models:', insertError);
-        return NextResponse.json(
-          { error: 'Failed to store dbt models' },
-          { status: 500 }
-        );
+    const insertPromises = [];
+
+    if (dbModels.length > 0) {
+      insertPromises.push(
+        supabaseAdmin
+          .from('dbt_models')
+          .insert(dbModels)
+      );
+    }
+
+    if (dbSources.length > 0) {
+      insertPromises.push(
+        supabaseAdmin
+          .from('dbt_sources')
+          .insert(dbSources)
+      );
+    }
+
+    if (insertPromises.length > 0) {
+      const results = await Promise.all(insertPromises);
+      
+      for (const result of results) {
+        if (result.error) {
+          console.error('Error inserting data:', result.error);
+          return NextResponse.json(
+            { error: 'Failed to store dbt data' },
+            { status: 500 }
+          );
+        }
       }
     }
 
     return NextResponse.json({
       success: true,
-      count: dbModels.length,
+      modelCount: dbModels.length,
+      sourceCount: dbSources.length,
+      totalCount: dbModels.length + dbSources.length,
       lastSync: new Date().toISOString(),
-      message: `Successfully stored ${dbModels.length} dbt models`,
+      message: `Successfully stored ${dbModels.length} dbt models and ${dbSources.length} source definitions`,
     });
   } catch (error: any) {
     console.error('Error storing dbt models:', error);
@@ -159,22 +210,41 @@ export async function GET(request: NextRequest) {
     // Ensure user exists in database
     const user = await ensureUser(clerkUserId);
 
-    let query = supabaseAdmin
+    // Fetch both models and sources
+    let modelsQuery = supabaseAdmin
       .from('dbt_models')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false });
+
+    let sourcesQuery = supabaseAdmin
+      .from('dbt_sources')
       .select('*')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
     
     if (repository) {
-      query = query.eq('repository', repository);
+      modelsQuery = modelsQuery.eq('repository', repository);
+      sourcesQuery = sourcesQuery.eq('repository', repository);
     }
 
-    const { data: models, error } = await query;
+    const [{ data: models, error: modelsError }, { data: sources, error: sourcesError }] = await Promise.all([
+      modelsQuery,
+      sourcesQuery
+    ]);
 
-    if (error) {
-      console.error('Error fetching models:', error);
+    if (modelsError) {
+      console.error('Error fetching models:', modelsError);
       return NextResponse.json(
         { error: 'Failed to fetch stored models' },
+        { status: 500 }
+      );
+    }
+
+    if (sourcesError) {
+      console.error('Error fetching sources:', sourcesError);
+      return NextResponse.json(
+        { error: 'Failed to fetch stored sources' },
         { status: 500 }
       );
     }
@@ -197,6 +267,21 @@ export async function GET(request: NextRequest) {
       branch: model.branch,
     })) || [];
 
+    const formattedSources = sources?.map((source: any) => ({
+      id: source.source_id,
+      name: source.name,
+      schema: source.schema_name,
+      description: source.description,
+      fileName: source.file_name,
+      path: source.path,
+      sha: source.sha,
+      tables: source.tables,
+      rawYaml: source.raw_yaml,
+      lastUpdated: source.updated_at,
+      repository: source.repository,
+      branch: source.branch,
+    })) || [];
+
     // Get last sync time
     const { data: repoData } = await supabaseAdmin
       .from('user_repositories')
@@ -208,9 +293,11 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       models: formattedModels,
-      count: formattedModels.length,
+      sources: formattedSources,
+      modelCount: formattedModels.length,
+      sourceCount: formattedSources.length,
+      totalCount: formattedModels.length + formattedSources.length,
       lastSync: repoData?.last_sync || null,
-      totalCount: formattedModels.length,
     });
   } catch (error: any) {
     console.error('Error fetching stored models:', error);
@@ -239,43 +326,64 @@ export async function DELETE(request: NextRequest) {
     const user = await ensureUser(clerkUserId);
 
     if (repository) {
-      // Delete models from specific repository
-      const { error } = await supabaseAdmin
-        .from('dbt_models')
-        .delete()
-        .eq('user_id', user.id)
-        .eq('repository', repository);
+      // Delete models and sources from specific repository
+      const deletePromises = [
+        supabaseAdmin
+          .from('dbt_models')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('repository', repository),
+        supabaseAdmin
+          .from('dbt_sources')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('repository', repository)
+      ];
 
-      if (error) {
-        console.error('Error deleting models:', error);
-        return NextResponse.json(
-          { error: 'Failed to delete models' },
-          { status: 500 }
-        );
+      const results = await Promise.all(deletePromises);
+
+      for (const result of results) {
+        if (result.error) {
+          console.error('Error deleting data:', result.error);
+          return NextResponse.json(
+            { error: 'Failed to delete data' },
+            { status: 500 }
+          );
+        }
       }
 
       return NextResponse.json({
         success: true,
-        message: `Removed models from repository ${repository}`,
+        message: `Removed models and sources from repository ${repository}`,
       });
     } else {
-      // Delete all models for user
-      const { error } = await supabaseAdmin
-        .from('dbt_models')
-        .delete()
-        .eq('user_id', user.id);
+      // Delete all models and sources for user
+      const deletePromises = [
+        supabaseAdmin
+          .from('dbt_models')
+          .delete()
+          .eq('user_id', user.id),
+        supabaseAdmin
+          .from('dbt_sources')
+          .delete()
+          .eq('user_id', user.id)
+      ];
 
-      if (error) {
-        console.error('Error deleting all models:', error);
-        return NextResponse.json(
-          { error: 'Failed to delete all models' },
-          { status: 500 }
-        );
+      const results = await Promise.all(deletePromises);
+
+      for (const result of results) {
+        if (result.error) {
+          console.error('Error deleting data:', result.error);
+          return NextResponse.json(
+            { error: 'Failed to delete data' },
+            { status: 500 }
+          );
+        }
       }
 
       return NextResponse.json({
         success: true,
-        message: 'Removed all stored models',
+        message: 'Removed all stored models and sources',
       });
     }
   } catch (error: any) {
