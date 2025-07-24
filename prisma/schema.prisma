@@ -1,0 +1,89 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Database connection management for user data warehouses
+model DatabaseConnection {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  name        String   // User-friendly name for the connection
+  host        String
+  port        Int      @default(5432)
+  database    String
+  username    String
+  // Password will be encrypted
+  encryptedPassword String @map("encrypted_password")
+  schema      String?  @default("public")
+  sslMode     String   @default("prefer") @map("ssl_mode")
+  isActive    Boolean  @default(true) @map("is_active")
+  lastTested  DateTime? @map("last_tested") @db.Timestamptz(6)
+  lastSync    DateTime? @map("last_sync") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Relations
+  tableMetadata  TableMetadata[]
+  columnMetadata ColumnMetadata[]
+
+  @@unique([userId, name])
+  @@map("database_connections")
+}
+
+// Table metadata from information_schema
+model TableMetadata {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  databaseConnectionId String   @map("database_connection_id") @db.Uuid
+  tableName            String   @map("table_name")
+  schemaName           String   @map("schema_name")
+  tableType            String   @map("table_type") // 'table', 'view', 'materialized_view'
+  rowCount             BigInt?  @map("row_count")
+  sizeBytes            BigInt?  @map("size_bytes")
+  description          String?
+  isUsedInDbt          Boolean  @default(false) @map("is_used_in_dbt") // Tracks if this table is referenced in dbt models/sources
+  isSourceTable        Boolean  @default(false) @map("is_source_table") // Tracks if this table is defined as a dbt source
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Relations
+  databaseConnection DatabaseConnection @relation(fields: [databaseConnectionId], references: [id], onDelete: Cascade)
+  columns            ColumnMetadata[]
+
+  @@unique([databaseConnectionId, schemaName, tableName])
+  @@map("table_metadata")
+}
+
+// Column metadata from information_schema.columns
+model ColumnMetadata {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  databaseConnectionId String   @map("database_connection_id") @db.Uuid
+  tableMetadataId      String   @map("table_metadata_id") @db.Uuid
+  columnName           String   @map("column_name")
+  ordinalPosition      Int      @map("ordinal_position")
+  dataType             String   @map("data_type")
+  characterMaxLength   Int?     @map("character_maximum_length")
+  numericPrecision     Int?     @map("numeric_precision")
+  numericScale         Int?     @map("numeric_scale")
+  isNullable           Boolean  @map("is_nullable")
+  columnDefault        String?  @map("column_default")
+  description          String?
+  distinctCount        BigInt?  @map("distinct_count")
+  nullCount            BigInt?  @map("null_count")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Relations
+  databaseConnection DatabaseConnection @relation(fields: [databaseConnectionId], references: [id], onDelete: Cascade)
+  tableMetadata      TableMetadata      @relation(fields: [tableMetadataId], references: [id], onDelete: Cascade)
+
+  @@unique([tableMetadataId, columnName])
+  @@map("column_metadata")
+}

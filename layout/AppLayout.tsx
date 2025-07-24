@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { Search, Database, Users, Settings, MessageSquare, GitBranch } from "lucide-react";
+import { Search, Database, Settings, MessageSquare, GitBranch, Cable } from "lucide-react";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -17,8 +17,8 @@ export function AppLayout({ children, onNavigate, currentView }: AppLayoutProps)
   const menuItems = [
     { id: "catalog", label: "Data Catalog", icon: Database },
     { id: "lineage", label: "Data Lineage", icon: GitBranch },
+    { id: "connections", label: "Database Connections", icon: Cable },
     { id: "chat", label: "AI Assistant", icon: MessageSquare },
-    { id: "users", label: "Users", icon: Users },
     { id: "settings", label: "Settings", icon: Settings },
   ];
 
@@ -48,23 +48,25 @@ export function AppLayout({ children, onNavigate, currentView }: AppLayoutProps)
         </Sidebar>
         
         <div className="flex-1 flex flex-col overflow-hidden">
-          <header className="border-b bg-background p-4">
-            <div className="flex items-center gap-4">
+          {/* Top header */}
+          <header className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+            <div className="flex h-14 items-center px-4">
               <SidebarTrigger />
-              <div className="flex-1 max-w-md">
+              <div className="ml-auto flex items-center space-x-4">
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+                  <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
-                    placeholder="Search datasets, columns, or ask a question..."
+                    placeholder="Search datasets, columns..."
                     value={searchQuery}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchQuery(e.target.value)}
-                    className="pl-10"
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-8 w-64"
                   />
                 </div>
               </div>
             </div>
           </header>
           
+          {/* Main content */}
           <main className="flex-1 overflow-auto p-6">
             {children}
           </main>

@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { AppLayout } from "@/layout/AppLayout";
 import { DataCatalogView } from "@/components/views/DataCatalogView";
-import { ColumnDetailView } from "@/components/views/ColumnDetailView";
-import { ChatView } from "@/components/views/ChatView";
 import { DataLineageView } from "@/components/views/DataLineageView";
+import { DatabaseConnectionsView } from "@/components/views/DatabaseConnectionsView";
+import { ChatView } from "@/components/views/ChatView";
+import { ColumnDetailView } from "@/components/views/ColumnDetailView";
 import { GitHubSettingsView } from "@/components/views/GitHubSettingsView";
 import { Dataset, Column } from "@/data/mockData";
 
-type View = "catalog" | "lineage" | "chat" | "users" | "settings" | "column-detail";
+type View = "catalog" | "lineage" | "connections" | "chat" | "column-detail" | "settings";
 
 export default function App() {
   const [currentView, setCurrentView] = useState<View>("catalog");
@@ -26,6 +27,7 @@ export default function App() {
   };
 
   const handleViewColumn = (dataset: Dataset, column: Column) => {
+    console.log('handleViewColumn called with dataset:', dataset.name, 'column:', column.name);
     setSelectedDataset(dataset);
     setSelectedColumn(column);
     setCurrentView("column-detail");
@@ -43,6 +45,8 @@ export default function App() {
         return <DataCatalogView onViewColumn={handleViewColumn} />;
       case "lineage":
         return <DataLineageView />;
+      case "connections":
+        return <DatabaseConnectionsView />;
       case "chat":
         return <ChatView />;
       case "column-detail":
@@ -54,12 +58,6 @@ export default function App() {
           />
         ) : (
           <DataCatalogView onViewColumn={handleViewColumn} />
-        );
-      case "users":
-        return (
-          <div className="flex items-center justify-center h-64">
-            <p className="text-muted-foreground">Users management coming soon...</p>
-          </div>
         );
       case "settings":
         return <GitHubSettingsView />;

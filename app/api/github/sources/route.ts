@@ -2,6 +2,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Octokit } from '@octokit/rest';
 import yaml from 'js-yaml';
 
+// Type definitions
+interface ColumnDefinition {
+  name: string;
+  description: string;
+  type: string;
+  tests: any[];
+}
+
+interface TableDefinition {
+  name: string;
+  description: string;
+  columns: ColumnDefinition[];
+  tags: any[];
+}
+
 // dbt source parser
 function parseDbtSource(content: string, fileName: string) {
   try {
@@ -19,14 +34,14 @@ function parseDbtSource(content: string, fileName: string) {
         schema: source.schema || source.name,
         description: source.description || '',
         fileName,
-        tables: [],
+        tables: [] as TableDefinition[],
         rawYaml: content,
       };
 
       // Parse tables under this source
       if (source.tables && Array.isArray(source.tables)) {
         for (const table of source.tables) {
-          const tableDefinition = {
+          const tableDefinition: TableDefinition = {
             name: table.name,
             description: table.description || '',
             columns: [],

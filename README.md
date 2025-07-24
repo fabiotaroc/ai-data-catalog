@@ -1,3 +1,30 @@
+# AI Data Catalog
+
+A modern, AI-powered data catalog that automatically discovers, documents, and helps you explore your data infrastructure. Connect your databases, sync dbt models from GitHub, and get intelligent insights about your data landscape.
+
+## **Key Features**
+
+### **🔍 Intelligent Data Discovery**
+- **Natural Language Queries**: Ask questions about your data in plain English
+- **Smart Search**: Find tables, columns, and models across your entire data stack
+- **AI-Powered Insights**: Get explanations of data relationships and business logic
+
+### **📊 Multi-Source Integration**
+- **Database Connectivity**: Connect to PostgreSQL, MySQL, Snowflake, BigQuery, and more
+- **dbt Integration**: Automatic model discovery and lineage from GitHub repositories
+- **Real-Time Sync**: Keep metadata up-to-date with your actual database schemas
+
+### **🏗️ Enhanced Data Catalog**
+- **Column-Level Metadata**: Detailed information about data types, constraints, and quality
+- **Data Quality Metrics**: Null counts, distinct values, and completeness scores
+- **Enhanced dbt Models**: Merge dbt documentation with real database metadata
+- **Interactive Lineage**: Visual representation of data dependencies and transformations
+
+### **🔐 Enterprise-Ready**
+- **Secure Connections**: Encrypted database credentials and secure authentication
+- **User Isolation**: Private workspaces for each user with row-level security
+- **Access Control**: Granular permissions and connection management
+
 ## **Technology Requirements**
 
 **1. AI Agent & Tooling Architecture**
@@ -6,72 +33,136 @@
     - Core LLM for intent parsing + prompt orchestration.
     - RAG using vector store of metadata docs.
 - **Tools**:
-    1. **Metadata Catalog Connector**
-        - Read schemas/tables/views from Snowflake, BigQuery, Hive, information_schema. etc. (Like Cursor read_file but just for metadata)
-    2. **ETL Job Explorer**
+    1. **Database Connector**
+        - Direct connection to PostgreSQL, MySQL, Snowflake, BigQuery, etc.
+        - Read schemas/tables/views from information_schema and system catalogs
+        - Secure credential management with encryption
+    2. **Column Metadata Extractor**
+        - Real-time schema analysis and metadata collection
+        - Data quality profiling (null counts, distinct values, etc.)
+        - Automatic data type detection and constraint analysis
+    3. **ETL Job Explorer**
         - Parse Airflow/DAGs, dbt manifests to expose model definitions.
-    3. **Catalog reader**
+        - Enhanced dbt model matching with actual database tables
+    4. **Catalog reader**
         - RAG data catalog + existing docs / files when needed for metadata
-    4. **SQL generator**
+    5. **SQL generator**
         - Constructs appropriate SQL query to explore tables/columns and get samples to understand what's inside
-    5. **Query Executor**
+    6. **Query Executor**
         - Secure sandbox to run SQL against a user-specified warehouse, return samples or counts.
 
-**2. Embedded data catalog**
+**2. Enhanced Data Catalog**
 
-- Collection of datasets and column definition, nice UI
-- Updatable and readable by both AI and human
+- **Unified View**: Combines dbt models with real database metadata
+- **Column Details**: Data types, constraints, quality metrics, and business definitions
+- **Enhanced Models**: dbt models enriched with actual database column information
+- **Smart Matching**: Automatic detection of dbt model output tables
+- **Real-Time Sync**: Keep catalog synchronized with database changes
 
-**2. Natural-Language Query Engine**
+**3. Natural-Language Query Engine**
 
-- **Intent Classification**: Map free-form prompts to tool invocations (e.g. search_metadata(), run_query()). Like cursor architecture: read_file, write_code, etc
+- **Intent Classification**: Map free-form prompts to tool invocations (e.g. search_metadata(), run_query()).
 - **Entity Extraction**: Recognize table names, column names, example values ("'XYZ-123'").
 - **Follow-Up Context**: Maintain session memory to resolve pronouns or implicit references.
-- **Learning:** add successful chat summary to permanent memory/context/docs
+- **Learning:** Add successful chat summary to permanent memory/context/docs
 
-**3. Retrieval & Indexing**
+**4. Database Integration & Security**
 
-- **Vector Store**: Embed table/column descriptions, lineage docs, ETL code comments. → hybrid search for keywords to catch synonyms
-- **Schema Inverter**: Tokenize schemas into searchable documents with context windows.
+- **Multi-Database Support**: PostgreSQL, MySQL, Snowflake, BigQuery, SQL Server, and more
+- **Encrypted Credentials**: All database passwords encrypted at rest
+- **Connection Testing**: Validate connections before saving
+- **Schema Detection**: Automatic discovery of tables, views, and materialized views
+- **Metadata Sync**: Configurable sync schedules and manual refresh options
 
-**4. Query Execution Sandbox**
+**5. Query Execution Sandbox**
 
 - **Security**: Read-only roles; query limits and timeouts.
 - **Result Handling**:
     - Sample rows for inspection.
     - Aggregations (COUNT, DISTINCT) when full samples are large.
 
-**5. UI & Interaction Layer**
+**6. UI & Interaction Layer**
 
-- **Chat Interface**: Text area + optional autocomplete for known table/column hints.
-- **Results Panel**:
-    - Metadata hits with preview links.
-    - Query results embedded (tables, counts).
+- **Modern Interface**: Clean, responsive design with dark/light mode support
+- **Data Catalog Browser**: Filterable views for all data sources, dbt models, and synced tables
+- **Column Detail Views**: Comprehensive column information with quality metrics
+- **Connection Management**: Easy setup and management of database connections
+- **Enhanced Model Cards**: dbt models with real database metadata integration
 
-**6. Feedback & Learning**
+**7. Feedback & Learning**
 
 - **Correction Capture**: Users can flag wrong results or refine intent ("No, I meant active users only").
 - **Adaptive Prompts**: Fine-tune entity mapping and query templates based on usage logs.
 
+## **Database Connection Setup**
+
+The application supports comprehensive database integration with automatic metadata discovery and synchronization.
+
+### **1. Supported Databases**
+
+- **PostgreSQL** (Primary support with advanced features)
+- **MySQL** and **MariaDB**
+- **Snowflake**
+- **BigQuery** 
+- **SQL Server**
+- **Oracle** (Basic support)
+- Any database with JDBC/ODBC connectivity
+
+### **2. Connection Configuration**
+
+1. **Navigate to Database Connections** in the application
+2. **Add New Connection** with the following details:
+   - **Connection Name**: Friendly name for identification
+   - **Host**: Database server hostname or IP
+   - **Port**: Database port (default: 5432 for PostgreSQL)
+   - **Database**: Database name to connect to
+   - **Username**: Database username with read permissions
+   - **Password**: Database password (encrypted and stored securely)
+   - **Schema**: Default schema to scan (usually 'public')
+   - **SSL Mode**: SSL connection preference (prefer, require, disable)
+
+3. **Test Connection** to verify connectivity
+4. **Save and Sync** to begin metadata discovery
+
+### **3. Metadata Synchronization**
+
+The sync process automatically:
+
+- **Discovers Tables**: All tables, views, and materialized views
+- **Extracts Columns**: Data types, constraints, defaults, and descriptions
+- **Profiles Data Quality**: Null counts, distinct values, and completeness
+- **Detects dbt Usage**: Matches tables with dbt model outputs
+- **Updates Lineage**: Connects database tables with dbt dependencies
+
+### **4. Enhanced dbt Integration**
+
+- **Smart Model Matching**: Automatically links dbt models with their output tables
+- **Enriched Metadata**: Combines dbt documentation with real database schemas
+- **Cross-Schema Support**: Handles models deployed to different schemas
+- **Enhanced Display**: Models show "(Enhanced)" badge when connected to real data
+
 ## **GitHub Integration Setup**
 
-The application now supports GitHub integration to automatically sync dbt models from your repositories. Follow these steps to get started:
+The application now supports GitHub integration to automatically sync dbt models from your repositories.
 
 ### **1. Environment Configuration**
 
 Create a `.env.local` file in your project root with the following variables:
 
 ```bash
-# Clerk Authentication (already configured)
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_
-CLERK_SECRET_KEY=sk_test_
+# Clerk Authentication
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_your_key_here
+CLERK_SECRET_KEY=sk_test_your_secret_here
 
 # Supabase Configuration
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url_here
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key_here
 SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key_here
 
-# GitHub Integration Configuration
+# Encryption Key for Database Credentials
+ENCRYPTION_KEY=your_32_character_encryption_key_here
+
+# GitHub Integration Configuration (Optional)
 GITHUB_TOKEN=your_github_personal_access_token_here
 GITHUB_OWNER=your-github-username-or-org
 GITHUB_REPO=your-dbt-repo-name
@@ -99,10 +190,18 @@ DBT_DOCS_PATH=target
    - **Anon Key**: Found in Settings > API
    - **Service Role Key**: Found in Settings > API (keep this secret!)
 
-4. **Update Environment Variables:**
-   - Replace the placeholder values in `.env.local` with your actual Supabase credentials
+### **3. Security Configuration**
 
-### **3. GitHub Personal Access Token**
+1. **Generate Encryption Key:**
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+   Use this as your `ENCRYPTION_KEY` in `.env.local`
+
+2. **Database Credentials**: All database passwords are encrypted using AES-256-GCM
+3. **Row-Level Security**: Supabase RLS ensures users only see their own data
+
+### **4. GitHub Personal Access Token**
 
 1. Go to [GitHub Settings > Personal Access Tokens](https://github.com/settings/tokens)
 2. Click "Generate new token (classic)"
@@ -111,58 +210,67 @@ DBT_DOCS_PATH=target
    - `repo` (Full control of private repositories)
    - `public_repo` (Access to public repositories)
 5. Click "Generate token" and copy the token
-6. Use this token in the GitHub Settings form in the app
 
-### **4. Configure Repository**
+### **5. Application Setup**
 
-1. Navigate to Settings in the application
-2. Enter your GitHub repository details:
-   - **Repository Owner**: Your GitHub username or organization name
-   - **Repository Name**: The name of your dbt repository
-   - **Branch**: The branch containing your dbt models (usually `main`)
-   - **Models Path**: Path to your dbt models directory (usually `models`)
-   - **GitHub Token**: Your personal access token
-3. Click "Test Connection" to verify the integration
-4. Click "Sync Models" to import your dbt models
+1. **Install Dependencies:**
+   ```bash
+   npm install
+   ```
 
-### **5. Database Features**
+2. **Run Database Migrations:**
+   - Import `database/schema.sql` into your Supabase project
 
-With Supabase integration, your app now provides:
+3. **Start Development Server:**
+   ```bash
+   npm run dev
+   ```
 
-- **Persistent Storage**: dbt models are saved to your database and persist between sessions
-- **User-Specific Data**: Each user's models are private and secure
-- **Multi-Repository Support**: Users can connect multiple GitHub repositories
-- **Sync History**: Track when models were last synced
-- **Performance**: Fast queries with proper indexing
-- **Security**: Row-level security ensures data isolation between users
+4. **Configure in Application:**
+   - Navigate to Settings in the application
+   - Add your GitHub repository details
+   - Set up database connections
+   - Sync dbt models and database metadata
 
-### **6. Features**
+### **6. Enhanced Features**
 
-The GitHub integration provides:
+With the complete integration, your app provides:
 
-- **Automatic dbt Model Discovery**: Scans your repository for `.sql` files in the models directory
-- **Metadata Extraction**: Parses dbt model configurations, descriptions, tags, and dependencies
-- **SQL Code Access**: Full SQL model definitions available in the catalog
-- **Lineage Tracking**: Automatic detection of model dependencies through `ref()` calls
-- **Real-time Sync**: Manual sync with your GitHub repository
-- **GitHub Links**: Direct links to view model files on GitHub
+- **Unified Data Catalog**: dbt models enhanced with real database metadata
+- **Column-Level Details**: Comprehensive information about every column
+- **Data Quality Insights**: Automated profiling and quality metrics
+- **Smart Lineage**: Visual representation of data flow and dependencies
+- **Real-Time Sync**: Keep your catalog synchronized with actual database state
+- **Enhanced Search**: Find data across models, tables, and columns
+- **AI-Powered Assistance**: Natural language queries about your data
 
-### **7. Supported dbt Features**
+### **7. Workflow**
 
-The parser currently supports:
+1. **Connect Databases**: Add your PostgreSQL, Snowflake, or other database connections
+2. **Sync GitHub**: Import dbt models from your repositories
+3. **Run Metadata Sync**: Synchronize database schemas with dbt models
+4. **Explore Enhanced Catalog**: Browse models with real database metadata
+5. **Use AI Assistant**: Ask questions about your data and get intelligent answers
 
-- Model configurations (`materialized`, `tags`)
-- Model descriptions (in comments)
-- Column definitions
-- Dependencies via `ref()` calls
-- Basic materialization settings
-- Model tags and metadata
+### **8. Supported dbt Features**
 
-### **8. Next Steps**
+The enhanced parser supports:
 
-After setting up GitHub integration:
+- **Model Configurations**: `materialized`, `tags`, schemas
+- **Model Descriptions**: Comments and YAML documentation
+- **Column Definitions**: Types, descriptions, and constraints
+- **Dependencies**: `ref()` and `source()` calls
+- **Output Table Matching**: Automatic detection of model results in database
+- **Cross-Schema Models**: Support for models in different schemas
+- **Enhanced Metadata**: Real database information merged with dbt docs
 
-1. Sync your dbt models from the Settings page
-2. Browse integrated models in the Data Catalog
-3. View model details, SQL code, and dependencies
-4. Use the AI Assistant to query your dbt models and understand lineage
+### **9. Database Features**
+
+- **Multi-Database Support**: Connect to various database types
+- **Secure Credential Storage**: Encrypted password management
+- **Automated Discovery**: Table and column metadata extraction
+- **Data Quality Profiling**: Null counts, distinct values, completeness
+- **Smart dbt Matching**: Automatic linking of dbt models to database tables
+- **Real-Time Sync**: Manual and scheduled metadata updates
+
+This comprehensive setup provides a powerful, AI-driven data catalog that bridges the gap between your dbt documentation and actual database reality, giving you unprecedented visibility into your data infrastructure.
