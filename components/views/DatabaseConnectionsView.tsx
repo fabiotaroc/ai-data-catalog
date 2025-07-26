@@ -20,7 +20,8 @@ import {
   CheckCircle, 
   XCircle, 
   Clock, 
-  AlertCircle 
+  AlertCircle,
+  Edit
 } from "lucide-react";
 
 interface DatabaseConnection {
@@ -54,6 +55,8 @@ export function DatabaseConnectionsView() {
   const [connections, setConnections] = useState<DatabaseConnection[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [editingConnection, setEditingConnection] = useState<DatabaseConnection | null>(null);
   const [testingConnection, setTestingConnection] = useState<string | null>(null);
   const [syncingConnection, setSyncingConnection] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +135,55 @@ export function DatabaseConnectionsView() {
       }
     } catch (error) {
       setError('Error creating database connection');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleEditConnection = (connection: DatabaseConnection) => {
+    setEditingConnection(connection);
+    setFormData({
+      name: connection.name,
+      host: connection.host,
+      port: connection.port.toString(),
+      database: connection.database,
+      username: connection.username,
+      password: '', // Don't pre-fill password for security
+      schema: connection.schema,
+      sslMode: connection.ssl_mode
+    });
+    setIsEditDialogOpen(true);
+  };
+
+  const handleUpdateConnection = async () => {
+    if (!editingConnection) return;
+    
+    setError(null);
+    setIsLoading(true);
+
+    try {
+      const response = await fetch('/api/database-connections', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingConnection.id,
+          ...formData
+        })
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        setSuccess('Database connection updated successfully');
+        setIsEditDialogOpen(false);
+        setEditingConnection(null);
+        resetForm();
+        fetchConnections();
+      } else {
+        setError(data.error || 'Failed to update database connection');
+      }
+    } catch (error) {
+      setError('Error updating database connection');
     } finally {
       setIsLoading(false);
     }
@@ -477,6 +529,14 @@ export function DatabaseConnectionsView() {
                   <Button
                     variant="outline"
                     size="sm"
+                    onClick={() => handleEditConnection(connection)}
+                  >
+                    <Edit className="h-4 w-4 mr-2" />
+                    Edit
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
                     onClick={() => handleDeleteConnection(connection.id)}
                     className="ml-auto text-destructive hover:text-destructive"
                   >
@@ -488,6 +548,129 @@ export function DatabaseConnectionsView() {
           ))}
         </div>
       )}
+
+      {/* Edit Connection Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Database Connection</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="edit-name">Connection Name</Label>
+              <Input
+                id="edit-name"
+                value={formData.name}
+                onChange={(e) => handleInputChange('name', e.target.value)}
+                placeholder="e.g., Production Data Warehouse"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="edit-host">Host</Label>
+                <Input
+                  id="edit-host"
+                  value={formData.host}
+                  onChange={(e) => handleInputChange('host', e.target.value)}
+                  placeholder="localhost"
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit-port">Port</Label>
+                <Input
+                  id="edit-port"
+                  type="number"
+                  value={formData.port}
+                  onChange={(e) => handleInputChange('port', e.target.value)}
+                  placeholder="5432"
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label htmlFor="edit-database">Database</Label>
+              <Input
+                id="edit-database"
+                value={formData.database}
+                onChange={(e) => handleInputChange('database', e.target.value)}
+                placeholder="postgres"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="edit-username">Username</Label>
+                <Input
+                  id="edit-username"
+                  value={formData.username}
+                  onChange={(e) => handleInputChange('username', e.target.value)}
+                  placeholder="postgres"
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit-password">Password</Label>
+                <Input
+                  id="edit-password"
+                  type="password"
+                  value={formData.password}
+                  onChange={(e) => handleInputChange('password', e.target.value)}
+                  placeholder="Enter new password (leave blank to keep current)"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="edit-schema">Schema</Label>
+                <Input
+                  id="edit-schema"
+                  value={formData.schema}
+                  onChange={(e) => handleInputChange('schema', e.target.value)}
+                  placeholder="public"
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit-sslMode">SSL Mode</Label>
+                <Select value={formData.sslMode} onValueChange={(value) => handleInputChange('sslMode', value)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="disable">Disable</SelectItem>
+                    <SelectItem value="allow">Allow</SelectItem>
+                    <SelectItem value="prefer">Prefer</SelectItem>
+                    <SelectItem value="require">Require</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-4">
+              <Button
+                variant="outline"
+                onClick={() => handleTestConnection()}
+                disabled={testingConnection === 'new' || isLoading}
+                className="flex-1"
+              >
+                {testingConnection === 'new' ? (
+                  <Clock className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <TestTube className="h-4 w-4 mr-2" />
+                )}
+                Test Connection
+              </Button>
+              <Button
+                onClick={handleUpdateConnection}
+                disabled={isLoading}
+                className="flex-1"
+              >
+                Update Connection
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 } 
