@@ -23,6 +23,7 @@ import {
   AlertCircle,
   Edit
 } from "lucide-react";
+import { getCachedDatabaseConnections, invalidateCache } from "@/lib/cache";
 
 interface DatabaseConnection {
   id: string;
@@ -81,13 +82,8 @@ export function DatabaseConnectionsView() {
   const fetchConnections = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch('/api/database-connections');
-      if (response.ok) {
-        const data = await response.json();
-        setConnections(data.connections || []);
-      } else {
-        setError('Failed to fetch database connections');
-      }
+      const data = await getCachedDatabaseConnections();
+      setConnections(data.connections || []);
     } catch (error) {
       setError('Error fetching database connections');
     } finally {
@@ -129,6 +125,7 @@ export function DatabaseConnectionsView() {
         setSuccess('Database connection created successfully');
         setIsDialogOpen(false);
         resetForm();
+        invalidateCache.afterConnectionCreate();
         fetchConnections();
       } else {
         setError(data.error || 'Failed to create database connection');
@@ -178,6 +175,7 @@ export function DatabaseConnectionsView() {
         setIsEditDialogOpen(false);
         setEditingConnection(null);
         resetForm();
+        invalidateCache.afterConnectionUpdate();
         fetchConnections();
       } else {
         setError(data.error || 'Failed to update database connection');
@@ -236,6 +234,7 @@ export function DatabaseConnectionsView() {
 
       if (data.success) {
         setSuccess(`Metadata sync completed! ${data.stats?.tablesProcessed} tables, ${data.stats?.columnsProcessed} columns processed`);
+        invalidateCache.afterMetadataSync();
         fetchConnections(); // Refresh to update last_sync
       } else {
         setError(`Sync failed: ${data.details || data.error}`);
@@ -260,6 +259,7 @@ export function DatabaseConnectionsView() {
 
       if (response.ok) {
         setSuccess('Database connection deleted successfully');
+        invalidateCache.afterConnectionDelete();
         fetchConnections();
       } else {
         setError('Failed to delete database connection');

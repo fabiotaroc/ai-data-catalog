@@ -28,7 +28,7 @@ export interface DbtModelRecord {
   materializations: string;
   tags: string[];
   dependencies: string[];
-  columns: any[];
+  columns: Array<{ name: string; description: string; type?: string }>;
   raw_sql: string;
   repository: string;
   branch: string;

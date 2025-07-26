@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mockDatasets, Dataset, Column, DbtModel } from "@/data/mockData";
 import { Database, FileText, GitBranch, Search, Eye, Cable, CheckCircle } from "lucide-react";
+import { getCachedModelsSync, getCachedColumnMetadata } from "@/lib/cache";
 
 interface DataCatalogViewProps {
   onViewColumn: (dataset: Dataset, column: Column) => void;
@@ -53,16 +54,13 @@ export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
   const [isLoadingTables, setIsLoadingTables] = useState(false);
   const [columnMetadataMap, setColumnMetadataMap] = useState<Map<string, EnhancedTable>>(new Map());
 
-  // Fetch stored dbt models
+  // Fetch stored dbt models using cache
   useEffect(() => {
     const fetchStoredModels = async () => {
       setIsLoadingModels(true);
       try {
-        const response = await fetch('/api/models/sync');
-        if (response.ok) {
-          const data = await response.json();
-          setDbtModels(data.models || []);
-        }
+        const data = await getCachedModelsSync();
+        setDbtModels(data.models || []);
       } catch (error) {
         console.error('Error fetching stored models:', error);
       } finally {
@@ -73,26 +71,23 @@ export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
     fetchStoredModels();
   }, []);
 
-  // Fetch synced table metadata
+  // Fetch synced table metadata using cache
   useEffect(() => {
     const fetchSyncedTables = async () => {
       setIsLoadingTables(true);
       try {
-        const response = await fetch('/api/column-metadata');
-        if (response.ok) {
-          const data = await response.json();
-          setSyncedTables(data.tables?.all || []);
-          
-          // Create a map for quick lookups by table name
-          const metadataMap = new Map<string, EnhancedTable>();
-          (data.tables?.all || []).forEach((table: EnhancedTable) => {
-            // Try multiple key formats to match dbt models
-            metadataMap.set(`${table.schema}.${table.name}`, table);
-            metadataMap.set(table.name, table);
-            metadataMap.set(`${table.name.toLowerCase()}`, table);
-          });
-          setColumnMetadataMap(metadataMap);
-        }
+        const data = await getCachedColumnMetadata();
+        setSyncedTables(data.tables?.all || []);
+        
+        // Create a map for quick lookups by table name
+        const metadataMap = new Map<string, EnhancedTable>();
+        (data.tables?.all || []).forEach((table: EnhancedTable) => {
+          // Try multiple key formats to match dbt models
+          metadataMap.set(`${table.schema}.${table.name}`, table);
+          metadataMap.set(table.name, table);
+          metadataMap.set(`${table.name.toLowerCase()}`, table);
+        });
+        setColumnMetadataMap(metadataMap);
       } catch (error) {
         console.error('Error fetching synced tables:', error);
       } finally {

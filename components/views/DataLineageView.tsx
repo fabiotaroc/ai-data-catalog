@@ -7,6 +7,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { mockDatasets, DbtModel, DbtSource } from "@/data/mockData";
 import { GitBranch, Database, ArrowRight, Zap, Eye, ExternalLink } from "lucide-react";
+import { getCachedModelsSync } from "@/lib/cache";
 
 export function DataLineageView() {
   const [selectedTable, setSelectedTable] = useState<string>("");
@@ -15,17 +16,14 @@ export function DataLineageView() {
   const [dbtSources, setDbtSources] = useState<DbtSource[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
 
-  // Fetch stored dbt models and sources
+  // Fetch stored dbt models and sources using cache
   useEffect(() => {
     const fetchStoredData = async () => {
       setIsLoadingModels(true);
       try {
-        const response = await fetch('/api/models/sync');
-        if (response.ok) {
-          const data = await response.json();
-          setDbtModels(data.models || []);
-          setDbtSources(data.sources || []);
-        }
+        const data = await getCachedModelsSync();
+        setDbtModels(data.models || []);
+        setDbtSources(data.sources || []);
       } catch (error) {
         console.error('Error fetching stored data:', error);
       } finally {

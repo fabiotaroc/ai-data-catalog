@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Transform data into a more usable format
-    const enhancedTables = (tableMetadata || []).map(table => ({
+    const enhancedTables = (tableMetadata || []).map((table: any) => ({
       id: table.id,
       name: table.table_name,
       schema: table.schema_name,
@@ -96,8 +96,8 @@ export async function GET(request: NextRequest) {
         database: table.database_connections.database
       },
       columns: (table.column_metadata || [])
-        .sort((a, b) => a.ordinal_position - b.ordinal_position)
-        .map(col => ({
+        .sort((a: any, b: any) => a.ordinal_position - b.ordinal_position)
+        .map((col: any) => ({
           id: col.id,
           name: col.column_name,
           ordinalPosition: col.ordinal_position,

@@ -166,6 +166,10 @@ export function GitHubSettingsView() {
       setModels(modelsData.models || []);
       setConfig(prev => ({ ...prev, lastSync: new Date().toISOString() }));
       
+      // Invalidate models cache since we just synced new data
+      const { invalidateCache } = await import('@/lib/cache');
+      invalidateCache.afterModelsSync();
+      
       const modelsCount = modelsData.count || 0;
       const sourcesCount = sources.length;
       const totalCount = modelsCount + sourcesCount;
