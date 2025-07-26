@@ -18,7 +18,7 @@ async function ensureUser(clerkUserId: string) {
 }
 
 // GET - Fetch column metadata for user's synced tables
-export async function GET(request: NextRequest) {
+export async function GET(_request: NextRequest) {
   try {
     const { userId: clerkUserId } = await auth();
     

@@ -11,6 +11,41 @@ const compat = new FlatCompat({
 
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
+  {
+    ignores: [
+      // Build artifacts
+      ".next/**/*",
+      "out/**/*",
+      "build/**/*",
+      "dist/**/*",
+      // Node modules
+      "node_modules/**/*",
+      // Other generated/build artifacts
+      "*.d.ts",
+      "coverage/**/*",
+    ],
+  },
+  {
+    files: ["**/*.{ts,tsx}"],
+    rules: {
+      // Allow unused variables if they start with underscore
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        { 
+          "argsIgnorePattern": "^_",
+          "varsIgnorePattern": "^_"
+        }
+      ],
+    },
+  },
+  {
+    files: ["app/api/**/*.ts", "lib/cache.ts"],
+    rules: {
+      // Be more lenient with any types in API routes and cache utilities
+      // where external library types are often complex
+      "@typescript-eslint/no-explicit-any": "warn",
+    },
+  },
 ];
 
 export default eslintConfig;

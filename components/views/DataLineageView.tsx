@@ -14,20 +14,16 @@ export function DataLineageView() {
   const [selectedColumn, setSelectedColumn] = useState<string>("");
   const [dbtModels, setDbtModels] = useState<DbtModel[]>([]);
   const [dbtSources, setDbtSources] = useState<DbtSource[]>([]);
-  const [isLoadingModels, setIsLoadingModels] = useState(false);
 
   // Fetch stored dbt models and sources using cache
   useEffect(() => {
     const fetchStoredData = async () => {
-      setIsLoadingModels(true);
       try {
         const data = await getCachedModelsSync();
         setDbtModels(data.models || []);
         setDbtSources(data.sources || []);
       } catch (error) {
         console.error('Error fetching stored data:', error);
-      } finally {
-        setIsLoadingModels(false);
       }
     };
 
@@ -322,7 +318,7 @@ export function DataLineageView() {
                   <h4 className="font-medium">Model Dependencies</h4>
                   <div className="overflow-x-auto">
                     <div className="flex items-center gap-4 pb-4 min-w-max">
-                      {getDbtModelDependencies(selectedDataset.name).map((dep, index) => (
+                      {getDbtModelDependencies(selectedDataset.name).map((dep) => (
                         <div key={dep.id} className="flex items-center gap-4">
                           <Card className={`min-w-[200px] ${
                             dep.type === 'source' 

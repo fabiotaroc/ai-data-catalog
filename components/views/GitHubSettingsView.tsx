@@ -1,15 +1,23 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, Github, CheckCircle, AlertCircle, RefreshCw } from "lucide-react";
 import { GitHubConfig, DbtModel } from "@/data/mockData";
+
+interface GitHubRepository {
+  name: string;
+  full_name: string;
+  description: string | null;
+  html_url: string;
+  updated_at: string;
+  default_branch: string;
+}
 
 export function GitHubSettingsView() {
   const [config, setConfig] = useState<GitHubConfig>({
@@ -25,7 +33,7 @@ export function GitHubSettingsView() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [repoInfo, setRepoInfo] = useState<any>(null);
+  const [repoInfo, setRepoInfo] = useState<GitHubRepository | null>(null);
   const [models, setModels] = useState<DbtModel[]>([]);
 
   const handleInputChange = (field: keyof GitHubConfig, value: string) => {
@@ -88,8 +96,8 @@ export function GitHubSettingsView() {
       setConfig(prev => ({ ...prev, isConnected: true, lastSync: new Date().toISOString() }));
       setSuccess(`Successfully connected to ${data.repository.full_name}`);
       
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'An unknown error occurred');
       setConfig(prev => ({ ...prev, isConnected: false }));
     } finally {
       setIsLoading(false);
@@ -176,8 +184,8 @@ export function GitHubSettingsView() {
       
       setSuccess(`Successfully synced and stored ${modelsCount} dbt models and ${sourcesCount} source definitions (${totalCount} total)`);
       
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'An unknown error occurred');
     } finally {
       setIsSyncing(false);
     }
@@ -264,7 +272,7 @@ export function GitHubSettingsView() {
               >
                 github.com/settings/tokens
               </a>{" "}
-              with 'repo' permissions. <strong>Do not include backticks (`) around the token.</strong>
+              with &apos;repo&apos; permissions. <strong>Do not include backticks (`) around the token.</strong>
             </p>
           </div>
 

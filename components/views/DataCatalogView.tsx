@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mockDatasets, Dataset, Column, DbtModel } from "@/data/mockData";
-import { Database, FileText, GitBranch, Search, Eye, Cable, CheckCircle } from "lucide-react";
+import { Database, GitBranch, Search, Eye, Cable, CheckCircle } from "lucide-react";
 import { getCachedModelsSync, getCachedColumnMetadata } from "@/lib/cache";
 
 interface DataCatalogViewProps {

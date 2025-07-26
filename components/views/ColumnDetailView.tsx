@@ -4,7 +4,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dataset, Column } from "@/data/mockData";
 import { 
   ArrowLeft, 
@@ -12,7 +11,6 @@ import {
   Database, 
   GitBranch, 
   ExternalLink, 
-  FileText, 
   Tag,
   Code2
 } from "lucide-react";
@@ -252,7 +250,7 @@ export function ColumnDetailView({ dataset, column, onBack }: ColumnDetailViewPr
                   <div>
                     <span className="text-sm font-medium text-muted-foreground">Data Lineage</span>
                     <div className="mt-2 space-y-2">
-                      {column.lineage.map((node, index) => (
+                      {column.lineage.map((node) => (
                         <div key={node.id} className="flex items-center gap-2 text-xs">
                           <Badge 
                             variant={

@@ -18,9 +18,6 @@ function parseDbtModel(content: string, fileName: string) {
   };
 
   let inConfig = false;
-  let inDescription = false;
-  let inColumns = false;
-  let currentIndent = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();

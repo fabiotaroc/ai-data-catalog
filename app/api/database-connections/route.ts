@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { prisma } from '@/lib/prisma';
-import { encryptPassword, decryptPassword, validateDatabaseConnection } from '@/lib/encryption';
+import { encryptPassword, validateDatabaseConnection } from '@/lib/encryption';
 import { supabaseAdmin } from '@/lib/supabase';
 
 // Ensure user exists in database
@@ -35,7 +34,7 @@ async function ensureUser(clerkUserId: string, email?: string, name?: string) {
 }
 
 // GET - List all database connections for the user
-export async function GET(request: NextRequest) {
+export async function GET(_request: NextRequest) {
   try {
     const { userId: clerkUserId } = await auth();
     
@@ -49,7 +48,7 @@ export async function GET(request: NextRequest) {
     // Ensure user exists
     const user = await ensureUser(clerkUserId);
 
-    // Fetch connections using Supabase (for now, until we fully migrate to Prisma)
+    // Fetch connections using Supabase
     const { data: connections, error } = await supabaseAdmin
       .from('database_connections')
       .select(`
@@ -79,10 +78,10 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({ connections: connections || [] });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error in GET /api/database-connections:', error);
     return NextResponse.json(
-      { error: 'Internal server error', details: error.message },
+      { error: 'Internal server error', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }
     );
   }
@@ -170,10 +169,10 @@ export async function POST(request: NextRequest) {
       connection,
       message: 'Database connection created successfully'
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error in POST /api/database-connections:', error);
     return NextResponse.json(
-      { error: 'Internal server error', details: error.message },
+      { error: 'Internal server error', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }
     );
   }
@@ -222,10 +221,10 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ 
       message: 'Database connection deleted successfully'
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error in DELETE /api/database-connections:', error);
     return NextResponse.json(
-      { error: 'Internal server error', details: error.message },
+      { error: 'Internal server error', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }
     );
   }
@@ -333,10 +332,10 @@ export async function PUT(request: NextRequest) {
       connection,
       message: 'Database connection updated successfully'
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error in PUT /api/database-connections:', error);
     return NextResponse.json(
-      { error: 'Internal server error', details: error.message },
+      { error: 'Internal server error', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }
     );
   }

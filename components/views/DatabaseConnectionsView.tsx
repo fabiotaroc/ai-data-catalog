@@ -10,7 +10,6 @@ import { Badge } from "../ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Separator } from "../ui/separator";
-import { Switch } from "../ui/switch";
 import { 
   Database, 
   Plus, 
@@ -84,7 +83,7 @@ export function DatabaseConnectionsView() {
     try {
       const data = await getCachedDatabaseConnections();
       setConnections(data.connections || []);
-    } catch (error) {
+    } catch (_error) {
       setError('Error fetching database connections');
     } finally {
       setIsLoading(false);
@@ -130,7 +129,7 @@ export function DatabaseConnectionsView() {
       } else {
         setError(data.error || 'Failed to create database connection');
       }
-    } catch (error) {
+    } catch (_error) {
       setError('Error creating database connection');
     } finally {
       setIsLoading(false);
@@ -180,7 +179,7 @@ export function DatabaseConnectionsView() {
       } else {
         setError(data.error || 'Failed to update database connection');
       }
-    } catch (error) {
+    } catch (_error) {
       setError('Error updating database connection');
     } finally {
       setIsLoading(false);
@@ -212,7 +211,7 @@ export function DatabaseConnectionsView() {
       } else {
         setError(`Connection failed: ${data.details || data.error}`);
       }
-    } catch (error) {
+    } catch (_error) {
       setError('Error testing database connection');
     } finally {
       setTestingConnection(null);
@@ -239,7 +238,7 @@ export function DatabaseConnectionsView() {
       } else {
         setError(`Sync failed: ${data.details || data.error}`);
       }
-    } catch (error) {
+    } catch (_error) {
       setError('Error syncing metadata');
     } finally {
       setSyncingConnection(null);
@@ -264,7 +263,7 @@ export function DatabaseConnectionsView() {
       } else {
         setError('Failed to delete database connection');
       }
-    } catch (error) {
+    } catch (_error) {
       setError('Error deleting database connection');
     }
   };

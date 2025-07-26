@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Octokit } from '@octokit/rest';
 
+interface GitHubError extends Error {
+  status?: number;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -56,8 +60,9 @@ export async function GET(request: NextRequest) {
         models_found: Array.isArray(contents) ? contents.length : 0,
         contents: Array.isArray(contents) ? contents : [contents],
       });
-    } catch (error: any) {
-      if (error.status === 404) {
+    } catch (error: unknown) {
+      const gitHubError = error as GitHubError;
+      if (gitHubError.status === 404) {
         return NextResponse.json({
           repository: {
             name: repoData.name,
@@ -74,10 +79,10 @@ export async function GET(request: NextRequest) {
       }
       throw error;
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error fetching GitHub repo:', error);
     return NextResponse.json(
-      { error: 'Failed to fetch repository information', details: error.message },
+      { error: 'Failed to fetch repository information', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }
     );
   }
