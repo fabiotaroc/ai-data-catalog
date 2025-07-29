@@ -40,6 +40,11 @@ CREATE TABLE IF NOT EXISTS dbt_models (
   raw_sql TEXT,
   repository TEXT NOT NULL, -- owner/repo format
   branch TEXT NOT NULL,
+  -- NEW: Link to the actual database table this model creates/references
+  table_metadata_id UUID REFERENCES table_metadata(id) ON DELETE SET NULL,
+  -- NEW: Schema and database info to help with matching
+  target_schema TEXT, -- The schema where this model materializes
+  target_database TEXT, -- The database where this model materializes
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   UNIQUE(user_id, repository_id, model_id)
@@ -130,6 +135,11 @@ CREATE INDEX IF NOT EXISTS idx_user_repositories_user_id ON user_repositories(us
 CREATE INDEX IF NOT EXISTS idx_dbt_models_user_id ON dbt_models(user_id);
 CREATE INDEX IF NOT EXISTS idx_dbt_models_repository_id ON dbt_models(repository_id);
 CREATE INDEX IF NOT EXISTS idx_dbt_models_name ON dbt_models(name);
+-- NEW: Index for the foreign key to table_metadata
+CREATE INDEX IF NOT EXISTS idx_dbt_models_table_metadata_id ON dbt_models(table_metadata_id);
+-- NEW: Indexes for better matching performance
+CREATE INDEX IF NOT EXISTS idx_dbt_models_target_schema ON dbt_models(target_schema);
+CREATE INDEX IF NOT EXISTS idx_dbt_models_target_database ON dbt_models(target_database);
 CREATE INDEX IF NOT EXISTS idx_dbt_sources_user_id ON dbt_sources(user_id);
 CREATE INDEX IF NOT EXISTS idx_dbt_sources_repository_id ON dbt_sources(repository_id);
 CREATE INDEX IF NOT EXISTS idx_dbt_sources_name ON dbt_sources(name);
@@ -263,4 +273,28 @@ CREATE TRIGGER update_table_metadata_updated_at BEFORE UPDATE ON table_metadata
 
 DROP TRIGGER IF EXISTS update_column_metadata_updated_at ON column_metadata;
 CREATE TRIGGER update_column_metadata_updated_at BEFORE UPDATE ON column_metadata
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column(); 
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- MIGRATION NOTES for dbt_models <-> table_metadata relationship:
+-- 
+-- The following changes were made to support backend unification of dbt models and database tables:
+-- 
+-- 1. Added 'table_metadata_id' column to dbt_models table to link each dbt model to its corresponding database table
+-- 2. Added 'target_schema' and 'target_database' columns to dbt_models for better matching logic
+-- 3. Added indexes for performance on the new columns
+-- 
+-- MIGRATION STEPS:
+-- 1. Run this schema migration to add the new columns
+-- 2. Update your dbt model sync logic to populate the new fields:
+--    - Set target_schema and target_database based on dbt model configuration
+--    - Match and link dbt models to table_metadata records using schema.table_name matching
+-- 3. Update API endpoints to use the FK relationship instead of client-side name matching
+-- 4. Update frontend to consume unified data from backend instead of doing client-side merging
+--
+-- Example query to get unified models after migration:
+-- SELECT 
+--   dm.*,
+--   tm.* 
+-- FROM dbt_models dm 
+-- LEFT JOIN table_metadata tm ON dm.table_metadata_id = tm.id 
+-- WHERE dm.user_id = $1; 

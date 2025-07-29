@@ -6,47 +6,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { mockDatasets, Dataset, Column, DbtModel } from "@/data/mockData";
+import { mockDatasets, Dataset, Column } from "@/data/mockData";
 import { Database, GitBranch, Search, Eye, Cable, CheckCircle } from "lucide-react";
-import { getCachedModelsSync, getCachedColumnMetadata } from "@/lib/cache";
+import { getCachedUnifiedModels } from "@/lib/cache";
 
 interface DataCatalogViewProps {
   onViewColumn: (dataset: Dataset, column: Column) => void;
 }
 
-interface EnhancedTable {
-  id: string;
-  name: string;
-  schema: string;
-  tableType: string;
-  rowCount: number | null;
-  sizeBytes: number | null;
-  description: string | null;
-  isUsedInDbt: boolean;
-  isSourceTable: boolean;
-  database: {
-    id: string;
-    name: string;
-    host: string;
-    database: string;
-  };
-  columns: Array<{
-    id: string;
-    name: string;
-    ordinalPosition: number;
-    dataType: string;
-    characterMaxLength: number | null;
-    numericPrecision: number | null;
-    numericScale: number | null;
-    isNullable: boolean;
-    columnDefault: string | null;
-    description: string | null;
-    distinctCount: number | null;
-    nullCount: number | null;
-  }>;
-}
-
-// Unified data structure that combines dbt models with database metadata
+// Unified data structure that matches the backend API response
 interface UnifiedDataModel {
   id: string;
   name: string;
@@ -98,127 +66,29 @@ interface UnifiedDataModel {
 
 export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
   const [searchTerm, setSearchTerm] = useState("");
-  const [dbtModels, setDbtModels] = useState<DbtModel[]>([]);
-  const [syncedTables, setSyncedTables] = useState<EnhancedTable[]>([]);
   const [unifiedModels, setUnifiedModels] = useState<UnifiedDataModel[]>([]);
-  const [isLoadingModels, setIsLoadingModels] = useState(false);
-  const [isLoadingTables, setIsLoadingTables] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [stats, setStats] = useState({ total: 0, unified: 0, dbtOnly: 0, databaseOnly: 0 });
 
-  // Fetch stored dbt models using cache
+  // Fetch unified models from the backend
   useEffect(() => {
-    const fetchStoredModels = async () => {
-      setIsLoadingModels(true);
+    const fetchUnifiedModels = async () => {
+      setIsLoading(true);
       try {
-        const data = await getCachedModelsSync();
-        setDbtModels(data.models || []);
+        const data = await getCachedUnifiedModels();
+        setUnifiedModels(data.models || []);
+        setStats(data.stats || { total: 0, unified: 0, dbtOnly: 0, databaseOnly: 0 });
       } catch (error) {
-        console.error('Error fetching stored models:', error);
+        console.error('Error fetching unified models:', error);
       } finally {
-        setIsLoadingModels(false);
+        setIsLoading(false);
       }
     };
 
-    fetchStoredModels();
+    fetchUnifiedModels();
   }, []);
 
-  // Fetch synced table metadata using cache
-  useEffect(() => {
-    const fetchSyncedTables = async () => {
-      setIsLoadingTables(true);
-      try {
-        const data = await getCachedColumnMetadata();
-        setSyncedTables(data.tables?.all || []);
-      } catch (error) {
-        console.error('Error fetching synced tables:', error);
-      } finally {
-        setIsLoadingTables(false);
-      }
-    };
 
-    fetchSyncedTables();
-  }, []);
-
-  // Create unified models when both dbt models and synced tables are loaded
-  useEffect(() => {
-    if (!isLoadingModels && !isLoadingTables) {
-      const unified = createUnifiedModels(dbtModels, syncedTables);
-      setUnifiedModels(unified);
-    }
-  }, [dbtModels, syncedTables, isLoadingModels, isLoadingTables]);
-
-  // Function to create unified models by merging dbt models with database metadata
-  const createUnifiedModels = (dbtModels: DbtModel[], syncedTables: EnhancedTable[]): UnifiedDataModel[] => {
-    const unifiedMap = new Map<string, UnifiedDataModel>();
-    
-    // Process dbt models first
-    dbtModels.forEach(model => {
-      const unified: UnifiedDataModel = {
-        id: model.id,
-        name: model.name,
-        description: model.description,
-        source: 'dbt_only',
-        dbtInfo: {
-          repository: model.repository,
-          path: model.path,
-          branch: model.branch,
-          sha: model.sha,
-          materializations: model.materializations || 'table',
-          tags: model.tags,
-          dependencies: model.dependencies,
-          rawSql: model.rawSql,
-          githubUrl: `https://github.com/${model.repository}/blob/${model.branch}/${model.path}`,
-          columns: model.columns,
-        },
-      };
-      unifiedMap.set(model.name.toLowerCase(), unified);
-    });
-
-    // Process synced tables and merge with existing dbt models
-    syncedTables.forEach(table => {
-      const key = table.name.toLowerCase();
-      const existing = unifiedMap.get(key);
-      
-      if (existing) {
-        // Merge with existing dbt model
-        existing.source = 'unified';
-        existing.databaseInfo = {
-          schema: table.schema,
-          tableType: table.tableType,
-          rowCount: table.rowCount,
-          sizeBytes: table.sizeBytes,
-          isUsedInDbt: table.isUsedInDbt,
-          isSourceTable: table.isSourceTable,
-          database: table.database,
-          columns: table.columns,
-        };
-        // Use database description if dbt description is empty
-        if (!existing.description && table.description) {
-          existing.description = table.description;
-        }
-      } else {
-        // Create new entry for database-only table
-        const unified: UnifiedDataModel = {
-          id: table.id,
-          name: table.name,
-          description: table.description,
-          source: 'database_only',
-          databaseInfo: {
-            schema: table.schema,
-            tableType: table.tableType,
-            rowCount: table.rowCount,
-            sizeBytes: table.sizeBytes,
-            isUsedInDbt: table.isUsedInDbt,
-            isSourceTable: table.isSourceTable,
-            database: table.database,
-            columns: table.columns,
-          },
-        };
-        unifiedMap.set(key, unified);
-      }
-    });
-
-    return Array.from(unifiedMap.values());
-  };
 
   // Convert unified model to dataset format
   const unifiedModelToDataset = (model: UnifiedDataModel): Dataset => {
@@ -332,9 +202,9 @@ export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
   };
 
   const totalItems = filteredDatasets.length + filteredUnifiedModels.length;
-  const unifiedCount = filteredUnifiedModels.filter(m => m.source === 'unified').length;
-  const dbtOnlyCount = filteredUnifiedModels.filter(m => m.source === 'dbt_only').length;
-  const databaseOnlyCount = filteredUnifiedModels.filter(m => m.source === 'database_only').length;
+  const unifiedCount = stats.unified;
+  const dbtOnlyCount = stats.dbtOnly;
+  const databaseOnlyCount = stats.databaseOnly;
 
   // Render unified model card
   const renderUnifiedModelCard = (model: UnifiedDataModel) => {
@@ -575,7 +445,7 @@ export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
         </TabsContent>
 
         <TabsContent value="unified" className="space-y-4">
-          {isLoadingModels || isLoadingTables ? (
+          {isLoading ? (
             <div className="flex items-center justify-center h-32">
               <div className="text-muted-foreground">Loading unified models...</div>
             </div>
@@ -586,7 +456,7 @@ export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
                 .map(renderUnifiedModelCard)}
             </div>
           )}
-          {!isLoadingModels && !isLoadingTables && unifiedCount === 0 && (
+          {!isLoading && unifiedCount === 0 && (
             <div className="text-center py-8">
               <GitBranch className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
               <h3 className="text-lg font-medium mb-2">No Unified Models Found</h3>
@@ -598,7 +468,7 @@ export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
         </TabsContent>
 
         <TabsContent value="dbt" className="space-y-4">
-          {isLoadingModels ? (
+          {isLoading ? (
             <div className="flex items-center justify-center h-32">
               <div className="text-muted-foreground">Loading dbt models...</div>
             </div>
@@ -609,7 +479,7 @@ export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
                 .map(renderUnifiedModelCard)}
             </div>
           )}
-          {!isLoadingModels && dbtOnlyCount === 0 && (
+          {!isLoading && dbtOnlyCount === 0 && (
             <div className="text-center py-8">
               <GitBranch className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
               <h3 className="text-lg font-medium mb-2">No dbt-Only Models Found</h3>
@@ -621,7 +491,7 @@ export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
         </TabsContent>
 
         <TabsContent value="database" className="space-y-4">
-          {isLoadingTables ? (
+          {isLoading ? (
             <div className="flex items-center justify-center h-32">
               <div className="text-muted-foreground">Loading database tables...</div>
             </div>
@@ -632,7 +502,7 @@ export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
                 .map(renderUnifiedModelCard)}
             </div>
           )}
-          {!isLoadingTables && databaseOnlyCount === 0 && (
+          {!isLoading && databaseOnlyCount === 0 && (
             <div className="text-center py-8">
               <Cable className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
               <h3 className="text-lg font-medium mb-2">No Database-Only Tables Found</h3>

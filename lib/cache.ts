@@ -119,6 +119,10 @@ export const getCachedColumnMetadata = cache(async () => {
   return cachedFetch<{ tables: { all: any[]; dbtTables: any[]; sourceTables: any[] }; stats: any }>('/api/column-metadata');
 });
 
+export const getCachedUnifiedModels = cache(async () => {
+  return cachedFetch<{ models: any[]; stats: any; lastUpdated: string }>('/api/unified-models');
+});
+
 // Cache invalidation utilities
 export const invalidateCache = {
   // Invalidate all caches
@@ -139,6 +143,10 @@ export const invalidateCache = {
     CacheStorage.remove('cache_/api/column-metadata_{}');
   },
   
+  unifiedModels: () => {
+    CacheStorage.remove('cache_/api/unified-models_{}');
+  },
+  
   // Invalidate after mutations
   afterConnectionCreate: () => {
     invalidateCache.databaseConnections();
@@ -154,11 +162,13 @@ export const invalidateCache = {
   
   afterMetadataSync: () => {
     invalidateCache.columnMetadata();
+    invalidateCache.unifiedModels(); // Database metadata affects unified models
     invalidateCache.databaseConnections(); // Update last_sync timestamps
   },
   
   afterModelsSync: () => {
     invalidateCache.models();
+    invalidateCache.unifiedModels(); // dbt models affect unified models
     invalidateCache.columnMetadata(); // Models may affect column metadata
   }
 };
@@ -168,12 +178,14 @@ export const useCacheStatus = () => {
   const hasConnectionsCache = CacheStorage.has('cache_/api/database-connections_{}');
   const hasModelsCache = CacheStorage.has('cache_/api/models/sync_{}');
   const hasColumnMetadataCache = CacheStorage.has('cache_/api/column-metadata_{}');
+  const hasUnifiedModelsCache = CacheStorage.has('cache_/api/unified-models_{}');
   
   return {
     hasConnectionsCache,
     hasModelsCache,
     hasColumnMetadataCache,
-    hasAnyCache: hasConnectionsCache || hasModelsCache || hasColumnMetadataCache
+    hasUnifiedModelsCache,
+    hasAnyCache: hasConnectionsCache || hasModelsCache || hasColumnMetadataCache || hasUnifiedModelsCache
   };
 };
 
@@ -182,13 +194,15 @@ export const preloadData = {
   databaseConnections: () => getCachedDatabaseConnections(),
   models: () => getCachedModelsSync(),
   columnMetadata: () => getCachedColumnMetadata(),
+  unifiedModels: () => getCachedUnifiedModels(),
   
   // Preload all critical data
   all: async () => {
     await Promise.allSettled([
       preloadData.databaseConnections(),
       preloadData.models(),
-      preloadData.columnMetadata()
+      preloadData.columnMetadata(),
+      preloadData.unifiedModels()
     ]);
   }
 };
