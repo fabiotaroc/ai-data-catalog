@@ -9,6 +9,9 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^2.0.0-beta.10",
+    "@ai-sdk/openai": "^2.0.0-beta.12",
+    "@ai-sdk/react": "^2.0.0-beta.29",
     "@clerk/nextjs": "^6.25.4",
     "@hookform/resolvers": "^5.1.1",
     "@octokit/auth-app": "^8.0.2",
@@ -43,6 +46,7 @@
     "@types/bcryptjs": "^3.0.0",
     "@types/js-yaml": "^4.0.9",
     "@types/pg": "^8.15.4",
+    "ai": "^5.0.0-beta.29",
     "bcryptjs": "^3.0.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -66,7 +70,7 @@
     "sonner": "^2.0.6",
     "tailwind-merge": "^3.3.1",
     "vaul": "^1.1.2",
-    "zod": "^4.0.5"
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
