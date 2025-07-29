@@ -5,49 +5,36 @@ import { allDatabaseTools } from '@/lib/ai/tools';
 // Allow streaming responses up to 30 seconds
 export const maxDuration = 30;
 
-// Simple in-memory rate limiter
+// Simple in-memory rate limiter with exponential backoff
 let lastRequestTime = 0;
-const MIN_REQUEST_INTERVAL = 2000; // 2 seconds between requests
+let consecutiveRateLimits = 0;
+const BASE_REQUEST_INTERVAL = 2000; // 2 seconds base interval
 
 async function enforceRateLimit() {
   const now = Date.now();
   const timeSinceLastRequest = now - lastRequestTime;
   
-  if (timeSinceLastRequest < MIN_REQUEST_INTERVAL) {
-    const waitTime = MIN_REQUEST_INTERVAL - timeSinceLastRequest;
-    console.log(`🕐 [RATE_LIMIT] Waiting ${waitTime}ms before next request`);
+  // Calculate dynamic interval with exponential backoff
+  const currentInterval = BASE_REQUEST_INTERVAL * Math.pow(2, consecutiveRateLimits);
+  
+  if (timeSinceLastRequest < currentInterval) {
+    const waitTime = currentInterval - timeSinceLastRequest;
+    console.log(`🕐 [RATE_LIMIT] Waiting ${waitTime}ms (backoff level: ${consecutiveRateLimits})`);
     await new Promise(resolve => setTimeout(resolve, waitTime));
   }
   
   lastRequestTime = Date.now();
 }
 
-async function retryWithBackoff<T>(
-  operation: () => Promise<T>,
-  maxRetries: number = 3,
-  baseDelay: number = 1000
-): Promise<T> {
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      return await operation();
-    } catch (error: any) {
-      const isRateLimit = error?.status === 429 || 
-                         error?.statusCode === 429 || 
-                         error?.message?.includes('rate_limit_error');
-      
-      if (isRateLimit && attempt < maxRetries) {
-        const delay = baseDelay * Math.pow(2, attempt - 1); // Exponential backoff
-        console.log(`🔄 [RETRY] Rate limited. Retrying in ${delay}ms (attempt ${attempt}/${maxRetries})`);
-        await new Promise(resolve => setTimeout(resolve, delay));
-        continue;
-      }
-      
-      throw error;
-    }
-  }
-  
-  throw new Error('Max retries exceeded');
+function recordRateLimit() {
+  consecutiveRateLimits = Math.min(consecutiveRateLimits + 1, 5); // Cap at 5 for max ~64s interval
 }
+
+function resetRateLimit() {
+  consecutiveRateLimits = 0;
+}
+
+
 
 export async function POST(req: Request) {
   const startTime = Date.now();
@@ -64,36 +51,48 @@ export async function POST(req: Request) {
       requestId: Math.random().toString(36).substring(7)
     });
 
-    console.log('🔧 [CHAT] Initializing streamText with reduced token usage');
+    console.log('🔧 [CHAT] Initializing streamText');
 
     const result = streamText({
       model: anthropic('claude-3-7-sonnet-20250219'),
       system: `You are an AI Data Catalog Assistant for data engineers and analysts.
 
-Capabilities:
-- Search columns by name across databases
-- Find tables and metadata (row counts, sizes, descriptions)  
-- Get detailed table info including columns and data types
-- Provide database schema overviews
-- Find related tables based on column patterns
-- Analyze data quality metrics
+        Enhanced Capabilities:
+        - Search columns by name across databases
+        - Find tables and metadata (row counts, sizes, descriptions)  
+        - Get detailed table info including columns and data types
+        - Provide database schema overviews
+        - Find related tables based on column patterns
+        - Analyze data quality metrics
+        - Execute SQL queries directly on databases (read-only)
+        - Search dbt models by SQL content and business logic
+        - Understand transformation logic and data lineage
 
-Usage patterns:
-- "What type is column X?" → searchColumnsByName
-- "What tables contain column Y?" → searchColumnsByName  
-- "Show me all columns for table Z" → getColumnsByTable
-- "What's in my database?" → getDatabaseOverview/listAllTables
-- "Tell me about table ABC" → getTableDetails
-- "What tables are similar to XYZ?" → findRelatedTables
+        Advanced Tools:
+        - executeSQL: Run SELECT queries to explore actual data
+        - searchDbtModelsBySQL: Find transformation logic and business rules
+        - getDbtModelDetails: Get complete dbt model SQL and dependencies
+        - getTableDetails: Enhanced with linked dbt transformation info
 
-Provide specific, actionable information with practical context.`,
+        Usage patterns:
+        - "What type is column X?" → searchColumnsByName
+        - "What tables contain column Y?" → searchColumnsByName  
+        - "Show me all columns for table Z" → getColumnsByTable or executeSQL
+        - "What's in my database?" → getDatabaseOverview/listAllTables
+        - "Tell me about table ABC" → getTableDetails (now includes dbt model info)
+        - "Show me recent orders" → executeSQL with SELECT query
+        - "How do we calculate revenue?" → searchDbtModelsBySQL
+        - "What models use the events table?" → searchDbtModelsBySQL
+
+        Always analyze tool results and provide comprehensive responses. After using tools, explain what you found and provide actionable insights.`,
+      
       messages: convertToCoreMessages(messages),
       tools: allDatabaseTools,
-      maxSteps: 3, // Reduced from 5 to save tokens
-      maxTokens: 4000, // Reduced max output tokens
+      maxTokens: 8000,
+      maxSteps: 5,
       providerOptions: {
         anthropic: {
-          thinking: { type: 'enabled', budgetTokens: 5000 }, // Further reduced from 10000
+          thinking: { type: 'enabled', budgetTokens: 3000 },
         } satisfies AnthropicProviderOptions,
       },
       onStepFinish: (step) => {
@@ -103,7 +102,7 @@ Provide specific, actionable information with practical context.`,
           toolNames: step.toolCalls?.map(tc => tc.toolName) || [],
           duration: `${Date.now() - startTime}ms`
         });
-        
+
         if (step.toolCalls && step.toolCalls.length > 0) {
           step.toolCalls.forEach((toolCall, index) => {
             console.log(`🔨 [TOOL] Call ${index + 1}:`, {
@@ -131,9 +130,11 @@ Provide specific, actionable information with practical context.`,
     
     const response = result.toDataStreamResponse({
       sendReasoning: true,
+      sendUsage: true,
     });
 
     console.log('✅ [CHAT] Request completed successfully in:', `${Date.now() - startTime}ms`);
+    resetRateLimit(); // Reset backoff on successful request
     return response;
 
   } catch (error: any) {
@@ -145,6 +146,7 @@ Provide specific, actionable information with practical context.`,
                        error?.message?.includes('rate_limit_error');
     
     if (isRateLimit) {
+      recordRateLimit(); // Increase backoff level
       console.error('🚨 [RATE_LIMIT] API rate limit exceeded:', {
         duration: `${duration}ms`,
         retryAfter: error?.responseHeaders?.['retry-after'],

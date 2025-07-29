@@ -11,10 +11,13 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Send, Square, AlertCircle, Clock } from 'lucide-react';
 import { ReasoningBox } from '@/components/ui/reasoning-box';
+import { SingleToolCall } from '@/components/ui/tool-calls-box';
+import { TokenUsage } from '@/components/ui/token-usage';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
 export function ChatView() {
   const [rateLimitError, setRateLimitError] = useState<{ message: string; retryAfter?: number } | null>(null);
+  const [messageUsage, setMessageUsage] = useState<Record<string, any>>({});
   
   const { messages, input, handleInputChange, handleSubmit, status, stop, error } = useChat({
     api: '/api/chat',
@@ -45,9 +48,27 @@ export function ChatView() {
       // Clear any existing rate limit errors for other types of errors
       setRateLimitError(null);
     },
-    onFinish: () => {
+    onFinish: (message, { usage, finishReason }) => {
       // Clear rate limit error on successful completion
       setRateLimitError(null);
+      
+      // Store usage information for this message
+      if (usage && message.id) {
+        console.log('💰 [USAGE] Token usage for message:', {
+          messageId: message.id,
+          usage,
+          finishReason
+        });
+        
+        setMessageUsage(prev => ({
+          ...prev,
+          [message.id]: {
+            usage,
+            finishReason,
+            timestamp: new Date().toISOString()
+          }
+        }));
+      }
     }
   });
 
@@ -119,19 +140,56 @@ export function ChatView() {
                       <ReasoningBox reasoningText={message.reasoning} />
                     )}
                     
-                    <div className="whitespace-pre-wrap text-sm">
-                      {message.content}
-                    </div>
+                    {message.role === 'assistant' && message.parts ? (
+                      <div className="space-y-1">
+                        {message.parts.map((part: any, index: number) => {
+                          if (part.type === 'text') {
+                            return (
+                              <div key={index} className="whitespace-pre-wrap text-sm">
+                                {part.text}
+                              </div>
+                            );
+                          } else if (part.type === 'tool-invocation') {
+                            return (
+                              <SingleToolCall 
+                                key={part.toolInvocation?.toolCallId || index}
+                                toolInvocation={part.toolInvocation}
+                                isCollapsedByDefault={true}
+                              />
+                            );
+                          }
+                          return null;
+                        })}
+                        {/* Fallback to message.content if no text parts found */}
+                        {!message.parts.some((part: any) => part.type === 'text') && message.content && (
+                          <div className="whitespace-pre-wrap text-sm">
+                            {message.content}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="whitespace-pre-wrap text-sm">
+                        {message.content}
+                      </div>
+                    )}
                   </div>
                   
-                  <div className="flex items-center gap-2 mt-1">
-                    <Badge variant="outline" className="text-xs">
-                      {message.role === 'user' ? 'You' : 'AI Assistant'}
-                    </Badge>
-                    {message.createdAt && (
-                      <span className="text-xs text-muted-foreground">
-                        {new Date(message.createdAt).toLocaleTimeString()}
-                      </span>
+                  <div className="mt-1">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="text-xs">
+                        {message.role === 'user' ? 'You' : 'AI Assistant'}
+                      </Badge>
+                      {message.createdAt && (
+                        <span className="text-xs text-muted-foreground">
+                          {new Date(message.createdAt).toLocaleTimeString()}
+                        </span>
+                      )}
+                    </div>
+                    {message.role === 'assistant' && messageUsage[message.id] && (
+                      <TokenUsage 
+                        usage={messageUsage[message.id].usage}
+                        finishReason={messageUsage[message.id].finishReason}
+                      />
                     )}
                   </div>
                 </div>

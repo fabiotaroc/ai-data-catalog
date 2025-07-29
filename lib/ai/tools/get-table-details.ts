@@ -88,6 +88,21 @@ export const getTableDetailsTools = {
               description,
               distinct_count,
               null_count
+            ),
+            dbt_models(
+              id,
+              name,
+              file_name,
+              description,
+              path,
+              materializations,
+              tags,
+              dependencies,
+              raw_sql,
+              repository,
+              branch,
+              target_schema,
+              target_database
             )
           `)
           .ilike('table_name', tableName)
@@ -209,6 +224,10 @@ export const getTableDetailsTools = {
 
         console.log('🔄 [TOOL] Formatting table result...');
 
+        // Check if there are related dbt models
+        const dbtModels = table.dbt_models || [];
+        console.log('🔍 [TOOL] Found dbt models:', { count: dbtModels.length });
+
         const formattedTable = {
           name: table.table_name,
           schema: table.schema_name,
@@ -226,6 +245,23 @@ export const getTableDetailsTools = {
           },
           columnAnalysis,
           dataQualityInsights,
+          // Add dbt model information if available
+          dbtModel: dbtModels.length > 0 ? {
+            name: dbtModels[0].name,
+            fileName: dbtModels[0].file_name,
+            description: dbtModels[0].description,
+            path: dbtModels[0].path,
+            materializations: dbtModels[0].materializations,
+            tags: dbtModels[0].tags || [],
+            dependencies: dbtModels[0].dependencies || [],
+            rawSQL: dbtModels[0].raw_sql,
+            repository: dbtModels[0].repository,
+            branch: dbtModels[0].branch,
+            targetSchema: dbtModels[0].target_schema,
+            targetDatabase: dbtModels[0].target_database,
+            hasTransformationLogic: !!dbtModels[0].raw_sql,
+            sqlLineCount: dbtModels[0].raw_sql ? dbtModels[0].raw_sql.split('\n').length : 0
+          } : null,
           columns: columns.map((col: any) => ({
             name: col.column_name,
             ordinalPosition: col.ordinal_position,

@@ -43,12 +43,12 @@ export default function App() {
     switch (currentView) {
       case "catalog":
         return <DataCatalogView onViewColumn={handleViewColumn} />;
+      case "chat":
+        return <ChatView />;
       case "lineage":
         return <DataLineageView />;
       case "connections":
         return <DatabaseConnectionsView />;
-      case "chat":
-        return <ChatView />;
       case "column-detail":
         return selectedDataset && selectedColumn ? (
           <ColumnDetailView

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { Search, Database, Settings, MessageSquare, GitBranch, Cable } from "lucide-react";
+import { Search, Database, Settings, GitBranch, Cable, Brain } from "lucide-react";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -16,9 +16,9 @@ export function AppLayout({ children, onNavigate, currentView }: AppLayoutProps)
 
   const menuItems = [
     { id: "catalog", label: "Data Catalog", icon: Database },
+    { id: "chat", label: "AI Assistant", icon: Brain },
     { id: "lineage", label: "Data Lineage", icon: GitBranch },
     { id: "connections", label: "Database Connections", icon: Cable },
-    { id: "chat", label: "AI Assistant", icon: MessageSquare },
     { id: "settings", label: "Settings", icon: Settings },
   ];
 
