@@ -5,9 +5,10 @@ import { allDatabaseTools } from '@/lib/ai/tools';
 // Allow streaming responses up to 30 seconds
 export const maxDuration = 30;
 
-// Simple in-memory rate limiter with exponential backoff
+// Simple in-memory rate limiter with exponential backoff and Retry-After header support
 let lastRequestTime = 0;
 let consecutiveRateLimits = 0;
+let nextAllowedRequestTime = 0; // Track when next request is allowed based on Retry-After
 const BASE_REQUEST_INTERVAL = 2000; // 2 seconds base interval
 
 async function enforceRateLimit() {
@@ -17,21 +18,33 @@ async function enforceRateLimit() {
   // Calculate dynamic interval with exponential backoff
   const currentInterval = BASE_REQUEST_INTERVAL * Math.pow(2, consecutiveRateLimits);
   
-  if (timeSinceLastRequest < currentInterval) {
-    const waitTime = currentInterval - timeSinceLastRequest;
-    console.log(`🕐 [RATE_LIMIT] Waiting ${waitTime}ms (backoff level: ${consecutiveRateLimits})`);
+  // Use the maximum of our backoff interval and the Retry-After based delay
+  const backoffWaitTime = Math.max(0, currentInterval - timeSinceLastRequest);
+  const retryAfterWaitTime = Math.max(0, nextAllowedRequestTime - now);
+  const waitTime = Math.max(backoffWaitTime, retryAfterWaitTime);
+  
+  if (waitTime > 0) {
+    const reason = retryAfterWaitTime > backoffWaitTime ? 'Retry-After header' : `backoff level ${consecutiveRateLimits}`;
+    console.log(`🕐 [RATE_LIMIT] Waiting ${waitTime}ms (${reason})`);
     await new Promise(resolve => setTimeout(resolve, waitTime));
   }
   
   lastRequestTime = Date.now();
 }
 
-function recordRateLimit() {
+function recordRateLimit(retryAfterSeconds?: number) {
   consecutiveRateLimits = Math.min(consecutiveRateLimits + 1, 5); // Cap at 5 for max ~64s interval
+  
+  // If we have a Retry-After header, respect it
+  if (retryAfterSeconds && retryAfterSeconds > 0) {
+    nextAllowedRequestTime = Date.now() + (retryAfterSeconds * 1000);
+    console.log(`⏱️ [RATE_LIMIT] Retry-After header suggests waiting ${retryAfterSeconds}s until ${new Date(nextAllowedRequestTime).toISOString()}`);
+  }
 }
 
 function resetRateLimit() {
   consecutiveRateLimits = 0;
+  nextAllowedRequestTime = 0; // Reset the Retry-After constraint
 }
 
 
@@ -54,7 +67,7 @@ export async function POST(req: Request) {
     console.log('🔧 [CHAT] Initializing streamText');
 
     const result = streamText({
-      model: anthropic('claude-3-7-sonnet-20250219'),
+      model: anthropic('claude-4-sonnet-20250514'),
       system: `You are an AI Data Catalog Assistant for data engineers and analysts.
 
         Enhanced Capabilities:
@@ -89,10 +102,11 @@ export async function POST(req: Request) {
       messages: convertToCoreMessages(messages),
       tools: allDatabaseTools,
       maxTokens: 8000,
-      maxSteps: 5,
+      maxRetries: 0,
+      maxSteps: 10,
       providerOptions: {
         anthropic: {
-          thinking: { type: 'enabled', budgetTokens: 3000 },
+          thinking: { type: 'enabled', budgetTokens: 5000 },
         } satisfies AnthropicProviderOptions,
       },
       onStepFinish: (step) => {
@@ -146,7 +160,11 @@ export async function POST(req: Request) {
                        error?.message?.includes('rate_limit_error');
     
     if (isRateLimit) {
-      recordRateLimit(); // Increase backoff level
+      const retryAfterSeconds = error?.responseHeaders?.['retry-after'] 
+        ? Number(error.responseHeaders['retry-after']) 
+        : undefined;
+      
+      recordRateLimit(retryAfterSeconds); // Increase backoff level and respect Retry-After
       console.error('🚨 [RATE_LIMIT] API rate limit exceeded:', {
         duration: `${duration}ms`,
         retryAfter: error?.responseHeaders?.['retry-after'],

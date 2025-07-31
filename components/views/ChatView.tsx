@@ -1,7 +1,7 @@
 'use client';
 
 import { useChat } from '@ai-sdk/react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Spinner } from '@/components/ui/spinner';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -9,17 +9,35 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Send, Square, AlertCircle, Clock } from 'lucide-react';
+import { Send, Square, AlertCircle, Clock, MessageSquare, Plus, Trash2, History } from 'lucide-react';
 import { ReasoningBox } from '@/components/ui/reasoning-box';
 import { SingleToolCall } from '@/components/ui/tool-calls-box';
 import { TokenUsage } from '@/components/ui/token-usage';
+import { Markdown } from '@/components/ui/markdown';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useChatHistory, type ChatSession } from '@/hooks/use-chat-history';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Separator } from '@/components/ui/separator';
 
 export function ChatView() {
   const [rateLimitError, setRateLimitError] = useState<{ message: string; retryAfter?: number } | null>(null);
   const [messageUsage, setMessageUsage] = useState<Record<string, any>>({});
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [pendingUserMessage, setPendingUserMessage] = useState<string | null>(null);
   
-  const { messages, input, handleInputChange, handleSubmit, status, stop, error } = useChat({
+  const {
+    sessions,
+    loading: historyLoading,
+    error: historyError,
+    createSession,
+    fetchChatHistory,
+    saveMessages,
+    deleteSession,
+    generateTitle,
+  } = useChatHistory();
+  
+  const { messages, input, handleInputChange, handleSubmit, status, stop, error, setMessages } = useChat({
     api: '/api/chat',
     onError: (error) => {
       console.error('Chat error:', error);
@@ -48,7 +66,7 @@ export function ChatView() {
       // Clear any existing rate limit errors for other types of errors
       setRateLimitError(null);
     },
-    onFinish: (message, { usage, finishReason }) => {
+    onFinish: async (message, { usage, finishReason }) => {
       // Clear rate limit error on successful completion
       setRateLimitError(null);
       
@@ -69,23 +87,263 @@ export function ChatView() {
           }
         }));
       }
+      
+      // Save to database if we have a current session
+      if (currentSessionId) {
+        const messagesToSave = [];
+        
+        // Add user message if we have one pending
+        if (pendingUserMessage) {
+          messagesToSave.push({
+            role: 'user' as const,
+            content: pendingUserMessage,
+            metadata: null
+          });
+        }
+        
+        // Add assistant message
+        messagesToSave.push({
+          role: 'assistant' as const,
+          content: message.content,
+          metadata: usage ? { usage, finishReason } : null
+        });
+        
+        try {
+          await saveMessages(currentSessionId, messagesToSave);
+          console.log('✅ Messages saved to database');
+        } catch (error) {
+          console.error('❌ Failed to save messages:', error);
+        }
+        
+        // Clear pending user message
+        setPendingUserMessage(null);
+      }
     }
   });
 
+  // Handle starting a new chat
+  const handleNewChat = async () => {
+    setMessages([]);
+    setCurrentSessionId(null);
+    setPendingUserMessage(null);
+    setIsHistoryOpen(false);
+  };
+
+  // Handle loading a past chat
+  const handleLoadChat = async (session: ChatSession) => {
+    const chatData = await fetchChatHistory(session.id);
+    if (chatData) {
+      setCurrentSessionId(session.id);
+      setPendingUserMessage(null);
+      // Convert database messages to the format expected by useChat
+      const convertedMessages = chatData.messages.map((msg, index) => ({
+        id: msg.id,
+        role: msg.role,
+        content: msg.content,
+        createdAt: new Date(msg.created_at),
+        // Add any additional properties that useChat expects
+      }));
+      setMessages(convertedMessages);
+      setIsHistoryOpen(false);
+    }
+  };
+
+  // Handle deleting a chat
+  const handleDeleteChat = async (sessionId: string, e: React.MouseEvent) => {
+    e.stopPropagation(); // Prevent triggering the load chat
+    const success = await deleteSession(sessionId);
+    if (success && currentSessionId === sessionId) {
+      // If we deleted the current chat, start a new one
+      handleNewChat();
+    }
+  };
+
   // Clear rate limit error when trying to send a new message
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setRateLimitError(null);
+    
+    if (!input.trim()) return;
+    
+    // Store the user message for later saving
+    setPendingUserMessage(input.trim());
+    
+    // If no current session, create one first
+    if (!currentSessionId) {
+      const title = generateTitle(input);
+      const newSession = await createSession(title);
+      if (newSession) {
+        setCurrentSessionId(newSession.id);
+        console.log('✅ Created new session:', newSession.id);
+      } else {
+        console.error('❌ Failed to create session');
+        return;
+      }
+    }
+    
+    // Now submit the message
     handleSubmit(e);
   };
 
   return (
-    <Card className="w-full max-w-4xl mx-auto h-[900px] flex flex-col">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-          AI Data Catalog Assistant
-        </CardTitle>
-      </CardHeader>
+    <div className="w-full max-w-6xl mx-auto h-[900px] flex gap-4">
+      {/* Chat History Sidebar - Desktop */}
+      <div className="hidden lg:block w-1/3">
+        <Card className="h-full flex flex-col">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg flex items-center gap-2 w-">
+                <History className="w-5 h-5" />
+                Chat History
+              </CardTitle>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleNewChat}
+                className="h-8 px-2"
+              >
+                <Plus className="w-4 h-4" />
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="flex-1 p-0 overflow-hidden">
+            <ScrollArea className="h-full px-4">
+              {historyLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Spinner className="w-6 h-6" />
+                </div>
+              ) : sessions.length === 0 ? (
+                <div className="text-center text-muted-foreground py-8 px-4">
+                  <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                  <p className="text-sm">No chat history yet</p>
+                  <p className="text-xs mt-1">Start a conversation to see it here</p>
+                </div>
+              ) : (
+                <div className="space-y-2 pb-4">
+                  {sessions.map((session) => (
+                    <div
+                      key={session.id}
+                      className={`group p-3 rounded-lg border cursor-pointer transition-all hover:bg-muted/50 ${
+                        currentSessionId === session.id 
+                          ? 'bg-primary/10 border-primary/20' 
+                          : 'hover:border-border'
+                      }`}
+                      onClick={() => handleLoadChat(session)}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">
+                            {session.title}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {new Date(session.created_at).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => handleDeleteChat(session.id, e)}
+                          className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </ScrollArea>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Main Chat Area */}
+      <Card className="flex-1 h-full flex flex-col">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+            AI Data Catalog Assistant
+            
+            {/* Mobile Chat History Button */}
+            <div className="ml-auto lg:hidden">
+              <Sheet open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
+                <SheetTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    <History className="w-4 h-4" />
+                  </Button>
+                </SheetTrigger>
+                <SheetContent side="left" className="w-80">
+                  <SheetHeader>
+                    <SheetTitle className="flex items-center gap-2">
+                      <History className="w-5 h-5" />
+                      Chat History
+                    </SheetTitle>
+                    <SheetDescription>
+                      Your previous conversations with the AI assistant
+                    </SheetDescription>
+                  </SheetHeader>
+                  <div className="mt-6">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleNewChat}
+                      className="w-full mb-4"
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      New Chat
+                    </Button>
+                    <Separator className="mb-4" />
+                    <ScrollArea className="h-[calc(100vh-200px)]">
+                      {historyLoading ? (
+                        <div className="flex items-center justify-center py-8">
+                          <Spinner className="w-6 h-6" />
+                        </div>
+                      ) : sessions.length === 0 ? (
+                        <div className="text-center text-muted-foreground py-8">
+                          <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                          <p className="text-sm">No chat history yet</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {sessions.map((session) => (
+                            <div
+                              key={session.id}
+                              className={`group p-3 rounded-lg border cursor-pointer transition-all hover:bg-muted/50 ${
+                                currentSessionId === session.id 
+                                  ? 'bg-primary/10 border-primary/20' 
+                                  : 'hover:border-border'
+                              }`}
+                              onClick={() => handleLoadChat(session)}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-medium truncate">
+                                    {session.title}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {new Date(session.created_at).toLocaleDateString()}
+                                  </p>
+                                </div>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={(e) => handleDeleteChat(session.id, e)}
+                                  className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </ScrollArea>
+                  </div>
+                </SheetContent>
+              </Sheet>
+            </div>
+          </CardTitle>
+        </CardHeader>
       
       <CardContent className="flex-1 p-0 overflow-hidden">
         <ScrollArea className="h-full">
@@ -145,8 +403,8 @@ export function ChatView() {
                         {message.parts.map((part: any, index: number) => {
                           if (part.type === 'text') {
                             return (
-                              <div key={index} className="whitespace-pre-wrap text-sm">
-                                {part.text}
+                              <div key={index} className="text-sm">
+                                <Markdown>{part.text}</Markdown>
                               </div>
                             );
                           } else if (part.type === 'tool-invocation') {
@@ -162,14 +420,18 @@ export function ChatView() {
                         })}
                         {/* Fallback to message.content if no text parts found */}
                         {!message.parts.some((part: any) => part.type === 'text') && message.content && (
-                          <div className="whitespace-pre-wrap text-sm">
-                            {message.content}
+                          <div className="text-sm">
+                            <Markdown>{message.content}</Markdown>
                           </div>
                         )}
                       </div>
                     ) : (
-                      <div className="whitespace-pre-wrap text-sm">
-                        {message.content}
+                      <div className="text-sm">
+                        {message.role === 'assistant' ? (
+                          <Markdown>{message.content}</Markdown>
+                        ) : (
+                          <div className="whitespace-pre-wrap">{message.content}</div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -254,7 +516,8 @@ export function ChatView() {
             <Send className="w-4 h-4" />
           </Button>
         </form>
-      </CardFooter>
-    </Card>
+        </CardFooter>
+      </Card>
+    </div>
   );
 }
