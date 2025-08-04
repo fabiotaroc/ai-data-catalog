@@ -1,7 +1,7 @@
 'use client';
 
 import { useChat } from '@ai-sdk/react';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Spinner } from '@/components/ui/spinner';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,7 @@ import { Separator } from '@/components/ui/separator';
 
 export function ChatView() {
   const [rateLimitError, setRateLimitError] = useState<{ message: string; retryAfter?: number } | null>(null);
-  const [messageUsage, setMessageUsage] = useState<Record<string, any>>({});
+  const [messageUsage, setMessageUsage] = useState<Record<string, { usage: { promptTokens: number; completionTokens: number; totalTokens: number; reasoningTokens?: number; toolTokens?: number }; finishReason: string; timestamp: string }>>({});
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [pendingUserMessage, setPendingUserMessage] = useState<string | null>(null);
@@ -29,7 +29,7 @@ export function ChatView() {
   const {
     sessions,
     loading: historyLoading,
-    error: historyError,
+    error: _historyError,
     createSession,
     fetchChatHistory,
     saveMessages,
@@ -53,7 +53,7 @@ export function ChatView() {
             });
             return;
           }
-        } catch (e) {
+        } catch (_e) {
           // If parsing fails, treat as generic rate limit
           setRateLimitError({
             message: 'API rate limit exceeded. Please wait before sending another message.',
@@ -136,7 +136,7 @@ export function ChatView() {
       setCurrentSessionId(session.id);
       setPendingUserMessage(null);
       // Convert database messages to the format expected by useChat
-      const convertedMessages = chatData.messages.map((msg, index) => ({
+      const convertedMessages = chatData.messages.map((msg) => ({
         id: msg.id,
         role: msg.role,
         content: msg.content,
@@ -186,13 +186,13 @@ export function ChatView() {
   };
 
   return (
-    <div className="w-full max-w-6xl mx-auto h-[900px] flex gap-4">
+    <div className="w-full max-w-6xl mx-auto h-9/10 flex gap-4">
       {/* Chat History Sidebar - Desktop */}
       <div className="hidden lg:block w-1/3">
         <Card className="h-full flex flex-col">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-lg flex items-center gap-2 w-">
+              <CardTitle className="text-lg flex items-center gap-2">
                 <History className="w-5 h-5" />
                 Chat History
               </CardTitle>
@@ -223,16 +223,16 @@ export function ChatView() {
                   {sessions.map((session) => (
                     <div
                       key={session.id}
-                      className={`group p-3 rounded-lg border cursor-pointer transition-all hover:bg-muted/50 ${
+                      className={`group p-2.5 rounded-lg border cursor-pointer transition-all hover:bg-muted/50 ${
                         currentSessionId === session.id 
                           ? 'bg-primary/10 border-primary/20' 
                           : 'hover:border-border'
                       }`}
                       onClick={() => handleLoadChat(session)}
                     >
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start justify-between">
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate">
+                          <p className="text-sm font-medium truncate leading-tight">
                             {session.title}
                           </p>
                           <p className="text-xs text-muted-foreground">
@@ -243,7 +243,7 @@ export function ChatView() {
                           variant="ghost"
                           size="sm"
                           onClick={(e) => handleDeleteChat(session.id, e)}
-                          className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                          className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
                         >
                           <Trash2 className="w-3 h-3" />
                         </Button>
@@ -308,19 +308,19 @@ export function ChatView() {
                           {sessions.map((session) => (
                             <div
                               key={session.id}
-                              className={`group p-3 rounded-lg border cursor-pointer transition-all hover:bg-muted/50 ${
+                              className={`group p-2.5 rounded-lg border cursor-pointer transition-all hover:bg-muted/50 ${
                                 currentSessionId === session.id 
                                   ? 'bg-primary/10 border-primary/20' 
                                   : 'hover:border-border'
                               }`}
                               onClick={() => handleLoadChat(session)}
                             >
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-medium truncate">
+                              <div className="flex items-start justify-between gap-1">
+                                <div className="flex-1 min-w-0 pr-1">
+                                  <p className="text-sm font-medium truncate leading-tight">
                                     {session.title}
                                   </p>
-                                  <p className="text-xs text-muted-foreground">
+                                  <p className="text-xs text-muted-foreground mt-0.5">
                                     {new Date(session.created_at).toLocaleDateString()}
                                   </p>
                                 </div>
@@ -328,7 +328,7 @@ export function ChatView() {
                                   variant="ghost"
                                   size="sm"
                                   onClick={(e) => handleDeleteChat(session.id, e)}
-                                  className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                                  className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
                                 >
                                   <Trash2 className="w-3 h-3" />
                                 </Button>
@@ -400,7 +400,7 @@ export function ChatView() {
                     
                     {message.role === 'assistant' && message.parts ? (
                       <div className="space-y-1">
-                        {message.parts.map((part: any, index: number) => {
+                        {message.parts.map((part, index: number) => {
                           if (part.type === 'text') {
                             return (
                               <div key={index} className="text-sm">
@@ -419,7 +419,7 @@ export function ChatView() {
                           return null;
                         })}
                         {/* Fallback to message.content if no text parts found */}
-                        {!message.parts.some((part: any) => part.type === 'text') && message.content && (
+                        {!message.parts.some((part: { type: string }) => part.type === 'text') && message.content && (
                           <div className="text-sm">
                             <Markdown>{message.content}</Markdown>
                           </div>

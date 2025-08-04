@@ -15,7 +15,7 @@ export function Markdown({ children, className }: MarkdownProps) {
     <div className={cn('max-w-none', className)}>
       <ReactMarkdown
         components={{
-          code({ node, className, children, ...props }: any) {
+          code({ className, children, ...props }: React.ComponentProps<'code'>) {
             const match = /language-(\w+)/.exec(className || '');
             const isInline = !match;
             return !isInline ? (
@@ -24,7 +24,6 @@ export function Markdown({ children, className }: MarkdownProps) {
                 language={match[1]}
                 PreTag="div"
                 className="rounded-md text-sm my-2"
-                {...props}
               >
                 {String(children).replace(/\n$/, '')}
               </SyntaxHighlighter>

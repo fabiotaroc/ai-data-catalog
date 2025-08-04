@@ -39,9 +39,9 @@ const eslintConfig = [
     },
   },
   {
-    files: ["app/api/**/*.ts", "lib/cache.ts"],
+    files: ["app/api/**/*.ts", "lib/cache.ts", "lib/ai/tools/**/*.ts", "components/ui/markdown.tsx"],
     rules: {
-      // Be more lenient with any types in API routes and cache utilities
+      // Be more lenient with any types in API routes, cache utilities, and AI tools
       // where external library types are often complex
       "@typescript-eslint/no-explicit-any": "warn",
     },

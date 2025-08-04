@@ -151,7 +151,7 @@ export const searchDbtModelsTools = {
           if (model.raw_sql && searchType !== 'model_name') {
             const searchRegex = new RegExp(`.{0,50}${searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.{0,50}`, 'gi');
             const matches = model.raw_sql.match(searchRegex);
-            sqlMatches = matches ? matches.slice(0, 3).map(match => match.trim()) : [];
+            sqlMatches = matches ? matches.slice(0, 3).map((match: string) => match.trim()) : [];
           }
 
           const baseModel = {
@@ -386,12 +386,12 @@ export const searchDbtModelsTools = {
         let sqlAnalysis = null;
         if (model.raw_sql) {
           const sqlLines = model.raw_sql.split('\n');
-          const nonEmptyLines = sqlLines.filter(line => line.trim().length > 0);
+          const nonEmptyLines = sqlLines.filter((line: string) => line.trim().length > 0);
           
           sqlAnalysis = {
             totalLines: sqlLines.length,
             nonEmptyLines: nonEmptyLines.length,
-            commentLines: sqlLines.filter(line => line.trim().startsWith('--')).length,
+            commentLines: sqlLines.filter((line: string) => line.trim().startsWith('--')).length,
             hasJoins: /\b(join|inner join|left join|right join|full join)\b/i.test(model.raw_sql),
             hasGroupBy: /\bgroup by\b/i.test(model.raw_sql),
             hasOrderBy: /\border by\b/i.test(model.raw_sql),
@@ -416,19 +416,19 @@ export const searchDbtModelsTools = {
           targetDatabase: model.target_database,
           fullSQL: model.raw_sql,
           sqlAnalysis,
-          linkedTable: model.table_metadata ? {
-            tableName: model.table_metadata.table_name,
-            schemaName: model.table_metadata.schema_name,
-            tableType: model.table_metadata.table_type,
-            rowCount: model.table_metadata.row_count,
-            sizeBytes: model.table_metadata.size_bytes,
-            description: model.table_metadata.description,
-            database: model.table_metadata.database_connections ? {
-              name: model.table_metadata.database_connections.name,
-              host: model.table_metadata.database_connections.host,
-              database: model.table_metadata.database_connections.database
+          linkedTable: model.table_metadata && model.table_metadata[0] ? {
+            tableName: model.table_metadata[0].table_name,
+            schemaName: model.table_metadata[0].schema_name,
+            tableType: model.table_metadata[0].table_type,
+            rowCount: model.table_metadata[0].row_count,
+            sizeBytes: model.table_metadata[0].size_bytes,
+            description: model.table_metadata[0].description,
+            database: model.table_metadata[0].database_connections && model.table_metadata[0].database_connections[0] ? {
+              name: model.table_metadata[0].database_connections[0].name,
+              host: model.table_metadata[0].database_connections[0].host,
+              database: model.table_metadata[0].database_connections[0].database
             } : null,
-            columns: (model.table_metadata.column_metadata || []).map((col: any) => ({
+            columns: (model.table_metadata[0].column_metadata || []).map((col: any) => ({
               name: col.column_name,
               dataType: col.data_type,
               isNullable: col.is_nullable,

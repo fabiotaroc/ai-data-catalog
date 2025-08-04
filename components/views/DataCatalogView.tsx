@@ -484,7 +484,7 @@ export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
               <GitBranch className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
               <h3 className="text-lg font-medium mb-2">No dbt-Only Models Found</h3>
               <p className="text-muted-foreground mb-4">
-                All dbt models have been enhanced with database metadata. Check the "Unified Models" tab.
+                All dbt models have been enhanced with database metadata. Check the &quot;Unified Models&quot; tab.
               </p>
             </div>
           )}
@@ -507,7 +507,7 @@ export function DataCatalogView({ onViewColumn }: DataCatalogViewProps) {
               <Cable className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
               <h3 className="text-lg font-medium mb-2">No Database-Only Tables Found</h3>
               <p className="text-muted-foreground mb-4">
-                All database tables have been linked with dbt models. Check the "Unified Models" tab.
+                All database tables have been linked with dbt models. Check the &quot;Unified Models&quot; tab.
               </p>
             </div>
           )}

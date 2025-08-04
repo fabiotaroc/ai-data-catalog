@@ -11,8 +11,8 @@ interface ToolInvocation {
   state: 'partial-call' | 'call' | 'result';
   toolCallId: string;
   toolName: string;
-  args: any;
-  result?: any;
+  args: Record<string, unknown>;
+  result?: Record<string, unknown>;
 }
 
 interface ToolCallsBoxProps {
