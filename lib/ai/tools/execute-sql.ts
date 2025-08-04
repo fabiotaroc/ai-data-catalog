@@ -4,28 +4,9 @@ import { auth } from '@clerk/nextjs/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { Client } from 'pg';
 import { decryptPassword } from '@/lib/encryption';
+import { getUserId } from '@/lib/user-utils';
 
-// Ensure user exists helper
-async function ensureUser(clerkUserId: string) {
-  console.log('🔐 [AUTH] Ensuring user exists for Clerk ID:', clerkUserId);
-  const startTime = Date.now();
-  
-  const { data: existingUser } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('clerk_id', clerkUserId)
-    .single();
 
-  const duration = Date.now() - startTime;
-  
-  if (existingUser) {
-    console.log('✅ [AUTH] User found:', { userId: existingUser.id, duration: `${duration}ms` });
-    return existingUser;
-  }
-
-  console.error('❌ [AUTH] User not found for Clerk ID:', clerkUserId);
-  throw new Error('User not found');
-}
 
 // SQL safety validation
 function validateSQLSafety(sql: string): { isValid: boolean; errors: string[] } {
@@ -118,14 +99,18 @@ export const executeSQLTools = {
         }
 
         console.log('👤 [TOOL] Authenticated user:', clerkUserId);
-        const user = await ensureUser(clerkUserId);
+        const userId = await getUserId(clerkUserId);
+        
+        if (!userId) {
+          throw new Error('Failed to get user');
+        }
 
         // Get database connection
         console.log('🔎 [TOOL] Finding database connection...');
         let query = supabaseAdmin
           .from('database_connections')
           .select('*')
-          .eq('user_id', user.id)
+          .eq('user_id', userId)
           .eq('is_active', true);
 
         if (connectionName) {
@@ -289,7 +274,11 @@ export const executeSQLTools = {
         }
 
         console.log('👤 [TOOL] Authenticated user:', clerkUserId);
-        const user = await ensureUser(clerkUserId);
+        const userId = await getUserId(clerkUserId);
+        
+        if (!userId) {
+          throw new Error('Failed to get user');
+        }
 
         // Get all database connections
         const { data: connections, error } = await supabaseAdmin
@@ -308,7 +297,7 @@ export const executeSQLTools = {
             last_sync,
             created_at
           `)
-          .eq('user_id', user.id)
+          .eq('user_id', userId)
           .order('name');
 
         if (error) {

@@ -3,21 +3,7 @@ import { auth } from '@clerk/nextjs/server';
 import { Client } from 'pg';
 import { decryptPassword } from '@/lib/encryption';
 import { supabaseAdmin } from '@/lib/supabase';
-
-// Ensure user exists in database
-async function ensureUser(clerkUserId: string) {
-  const { data: existingUser } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('clerk_id', clerkUserId)
-    .single();
-
-  if (existingUser) {
-    return existingUser;
-  }
-
-  throw new Error('User not found');
-}
+import { getUserId } from '@/lib/user-utils';
 
 // POST - Test a database connection
 export async function POST(request: NextRequest) {
@@ -35,7 +21,14 @@ export async function POST(request: NextRequest) {
     const { connectionId, connectionData } = body;
 
     // Ensure user exists
-    const user = await ensureUser(clerkUserId);
+    const userId = await getUserId(clerkUserId);
+    
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Failed to get user' },
+        { status: 500 }
+      );
+    }
 
     let testConnection: any;
 
@@ -45,7 +38,7 @@ export async function POST(request: NextRequest) {
         .from('database_connections')
         .select('*')
         .eq('id', connectionId)
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
         .single();
 
       if (error || !connection) {
@@ -97,7 +90,7 @@ export async function POST(request: NextRequest) {
           .from('database_connections')
           .update({ last_tested: new Date().toISOString() })
           .eq('id', connectionId)
-          .eq('user_id', user.id);
+          .eq('user_id', userId);
       }
 
       return NextResponse.json({

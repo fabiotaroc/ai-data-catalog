@@ -2,28 +2,9 @@ import { tool } from 'ai';
 import { z } from 'zod';
 import { auth } from '@clerk/nextjs/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { getUserId } from '@/lib/user-utils';
 
-// Ensure user exists helper
-async function ensureUser(clerkUserId: string) {
-  console.log('🔐 [AUTH] Ensuring user exists for Clerk ID:', clerkUserId);
-  const startTime = Date.now();
-  
-  const { data: existingUser } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('clerk_id', clerkUserId)
-    .single();
 
-  const duration = Date.now() - startTime;
-  
-  if (existingUser) {
-    console.log('✅ [AUTH] User found:', { userId: existingUser.id, duration: `${duration}ms` });
-    return existingUser;
-  }
-
-  console.error('❌ [AUTH] User not found for Clerk ID:', clerkUserId);
-  throw new Error('User not found');
-}
 
 export const searchTablesTools = {
   searchTablesByName: tool({
@@ -53,7 +34,11 @@ export const searchTablesTools = {
         }
 
         console.log('👤 [TOOL] Authenticated user:', clerkUserId);
-        const user = await ensureUser(clerkUserId);
+        const userId = await getUserId(clerkUserId);
+        
+        if (!userId) {
+          throw new Error('Failed to get user');
+        }
 
         const searchPattern = exactMatch ? tableName : `%${tableName}%`;
         console.log('🔎 [TOOL] Searching tables with pattern:', { searchPattern, exactMatch });
@@ -80,7 +65,7 @@ export const searchTablesTools = {
             )
           `)
           .ilike('table_name', searchPattern)
-          .eq('database_connections.user_id', user.id)
+          .eq('database_connections.user_id', userId)
           .order('schema_name')
           .order('table_name');
 
@@ -196,7 +181,11 @@ export const searchTablesTools = {
         }
 
         console.log('👤 [TOOL] Authenticated user:', clerkUserId);
-        const user = await ensureUser(clerkUserId);
+        const userId = await getUserId(clerkUserId);
+        
+        if (!userId) {
+          throw new Error('Failed to get user');
+        }
 
         // Ensure limit is reasonable
         const queryLimit = Math.min(limit, 200);
@@ -221,7 +210,7 @@ export const searchTablesTools = {
               database
             )
           `)
-          .eq('database_connections.user_id', user.id)
+          .eq('database_connections.user_id', userId)
           .order('schema_name')
           .order('table_name')
           .limit(queryLimit);

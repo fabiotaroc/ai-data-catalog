@@ -2,36 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { DbtModel } from '@/data/mockData';
-
-// Ensure user exists in database
-async function ensureUser(clerkUserId: string, email?: string, name?: string) {
-  const { data: existingUser } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('clerk_id', clerkUserId)
-    .single();
-
-  if (existingUser) {
-    return existingUser;
-  }
-
-  const { data: newUser, error } = await supabaseAdmin
-    .from('users')
-    .insert({
-      clerk_id: clerkUserId,
-      email,
-      name,
-    })
-    .select('id')
-    .single();
-
-  if (error) {
-    console.error('Error creating user:', error);
-    throw new Error('Failed to create user');
-  }
-
-  return newUser;
-}
+import { ensureUserExists } from '@/lib/user-utils';
 
 // Convert GitHub dbt model data to our database format
 function convertToDbModel(githubModel: any, repository: string, branch: string, userId: string, repositoryId: string) {
@@ -94,13 +65,20 @@ export async function POST(request: NextRequest) {
     }
 
     // Ensure user exists in database
-    const user = await ensureUser(clerkUserId);
+    const userId = await ensureUserExists(clerkUserId);
+    
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Failed to get user' },
+        { status: 500 }
+      );
+    }
 
     // Create or update repository record
     const { data: repositoryRecord, error: repoError } = await supabaseAdmin
       .from('user_repositories')
       .upsert({
-        user_id: user.id,
+        user_id: userId,
         owner,
         repo,
         branch,
@@ -125,23 +103,23 @@ export async function POST(request: NextRequest) {
       supabaseAdmin
         .from('dbt_models')
         .delete()
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
         .eq('repository_id', repositoryRecord.id),
       supabaseAdmin
         .from('dbt_sources')
         .delete()
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
         .eq('repository_id', repositoryRecord.id)
     ]);
 
     // Convert and insert new models
     const dbModels = models.map((model: any) => 
-      convertToDbModel(model, repository, branch, user.id, repositoryRecord.id)
+      convertToDbModel(model, repository, branch, userId, repositoryRecord.id)
     );
 
     // Convert and insert new sources
     const dbSources = (sources || []).map((source: any) => 
-      convertToDbSource(source, repository, branch, user.id, repositoryRecord.id)
+      convertToDbSource(source, repository, branch, userId, repositoryRecord.id)
     );
 
     const insertPromises = [];
@@ -208,19 +186,26 @@ export async function GET(request: NextRequest) {
     const repository = searchParams.get('repository');
     
     // Ensure user exists in database
-    const user = await ensureUser(clerkUserId);
+    const userId = await ensureUserExists(clerkUserId);
+    
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Failed to get user' },
+        { status: 500 }
+      );
+    }
 
     // Fetch both models and sources
     let modelsQuery = supabaseAdmin
       .from('dbt_models')
       .select('*')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .order('created_at', { ascending: false });
 
     let sourcesQuery = supabaseAdmin
       .from('dbt_sources')
       .select('*')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .order('created_at', { ascending: false });
     
     if (repository) {
@@ -286,7 +271,7 @@ export async function GET(request: NextRequest) {
     const { data: repoData } = await supabaseAdmin
       .from('user_repositories')
       .select('last_sync')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .order('last_sync', { ascending: false })
       .limit(1)
       .single();
@@ -323,7 +308,14 @@ export async function DELETE(request: NextRequest) {
     const repository = searchParams.get('repository');
     
     // Ensure user exists in database
-    const user = await ensureUser(clerkUserId);
+    const userId = await ensureUserExists(clerkUserId);
+    
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Failed to get user' },
+        { status: 500 }
+      );
+    }
 
     if (repository) {
       // Delete models and sources from specific repository
@@ -331,12 +323,12 @@ export async function DELETE(request: NextRequest) {
         supabaseAdmin
           .from('dbt_models')
           .delete()
-          .eq('user_id', user.id)
+          .eq('user_id', userId)
           .eq('repository', repository),
         supabaseAdmin
           .from('dbt_sources')
           .delete()
-          .eq('user_id', user.id)
+          .eq('user_id', userId)
           .eq('repository', repository)
       ];
 
@@ -362,11 +354,11 @@ export async function DELETE(request: NextRequest) {
         supabaseAdmin
           .from('dbt_models')
           .delete()
-          .eq('user_id', user.id),
+          .eq('user_id', userId),
         supabaseAdmin
           .from('dbt_sources')
           .delete()
-          .eq('user_id', user.id)
+          .eq('user_id', userId)
       ];
 
       const results = await Promise.all(deletePromises);

@@ -1,21 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { supabaseAdmin } from '@/lib/supabase';
-
-// Ensure user exists in database
-async function ensureUser(clerkUserId: string) {
-  const { data: existingUser } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('clerk_id', clerkUserId)
-    .single();
-
-  if (existingUser) {
-    return existingUser;
-  }
-
-  throw new Error('User not found');
-}
+import { getUserId } from '@/lib/user-utils';
 
 // GET - Fetch column metadata for user's synced tables
 export async function GET(_request: NextRequest) {
@@ -29,8 +15,15 @@ export async function GET(_request: NextRequest) {
       );
     }
 
-    // Ensure user exists
-    const user = await ensureUser(clerkUserId);
+    // Get user ID, creating user if needed
+    const userId = await getUserId(clerkUserId);
+    
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Failed to get user' },
+        { status: 500 }
+      );
+    }
 
     // Fetch table metadata with their columns
     const { data: tableMetadata, error: tableError } = await supabaseAdmin
@@ -66,7 +59,7 @@ export async function GET(_request: NextRequest) {
           null_count
         )
       `)
-      .eq('database_connections.user_id', user.id)
+      .eq('database_connections.user_id', userId)
       .order('schema_name')
       .order('table_name');
 

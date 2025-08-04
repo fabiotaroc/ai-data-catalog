@@ -1,25 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { supabaseAdmin } from '@/lib/supabase';
-
-// Ensure user exists and get their ID
-async function ensureUser(clerkUserId: string) {
-  const { data: existingUser, error: selectError } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('clerk_id', clerkUserId)
-    .single();
-
-  if (selectError && selectError.code !== 'PGRST116') {
-    throw new Error(`Failed to check user: ${selectError.message}`);
-  }
-
-  if (existingUser) {
-    return existingUser;
-  }
-
-  throw new Error('User not found');
-}
+import { getUserId } from '@/lib/user-utils';
 
 // GET - Fetch unified models (dbt models joined with table metadata)
 export async function GET(_request: NextRequest) {
@@ -33,7 +15,14 @@ export async function GET(_request: NextRequest) {
       );
     }
 
-    const user = await ensureUser(clerkUserId);
+    const userId = await getUserId(clerkUserId);
+    
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Failed to get user' },
+        { status: 500 }
+      );
+    }
 
     // Fetch unified models using JOIN between dbt_models and table_metadata
     const { data: unifiedModels, error: unifiedError } = await supabaseAdmin
@@ -87,7 +76,7 @@ export async function GET(_request: NextRequest) {
           )
         )
       `)
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .order('name');
 
     if (unifiedError) {
@@ -102,7 +91,7 @@ export async function GET(_request: NextRequest) {
     const { data: linkedTableIds } = await supabaseAdmin
       .from('dbt_models')
       .select('table_metadata_id')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .not('table_metadata_id', 'is', null);
 
     const linkedIds = (linkedTableIds || []).map(row => row.table_metadata_id);
@@ -141,7 +130,7 @@ export async function GET(_request: NextRequest) {
           null_count
         )
       `)
-      .eq('database_connections.user_id', user.id)
+      .eq('database_connections.user_id', userId)
       .order('schema_name')
       .order('table_name');
 

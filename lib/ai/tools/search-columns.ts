@@ -2,28 +2,7 @@ import { tool } from 'ai';
 import { z } from 'zod';
 import { auth } from '@clerk/nextjs/server';
 import { supabaseAdmin } from '@/lib/supabase';
-
-// Ensure user exists helper
-async function ensureUser(clerkUserId: string) {
-  console.log('🔐 [AUTH] Ensuring user exists for Clerk ID:', clerkUserId);
-  const startTime = Date.now();
-  
-  const { data: existingUser } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('clerk_id', clerkUserId)
-    .single();
-
-  const duration = Date.now() - startTime;
-  
-  if (existingUser) {
-    console.log('✅ [AUTH] User found:', { userId: existingUser.id, duration: `${duration}ms` });
-    return existingUser;
-  }
-
-  console.error('❌ [AUTH] User not found for Clerk ID:', clerkUserId);
-  throw new Error('User not found');
-}
+import { getUserId } from '@/lib/user-utils';
 
 export const searchColumnsTools = {
   searchColumnsByName: tool({
@@ -53,7 +32,11 @@ export const searchColumnsTools = {
         }
 
         console.log('👤 [TOOL] Authenticated user:', clerkUserId);
-        const user = await ensureUser(clerkUserId);
+        const userId = await getUserId(clerkUserId);
+        
+        if (!userId) {
+          throw new Error('Failed to get user');
+        }
 
         // Search for columns with the given name
         const searchPattern = exactMatch ? columnName : `%${columnName}%`;
@@ -93,7 +76,7 @@ export const searchColumnsTools = {
             )
           `)
           .ilike('column_name', searchPattern)
-          .eq('table_metadata.database_connections.user_id', user.id);
+          .eq('table_metadata.database_connections.user_id', userId);
 
         const queryDuration = Date.now() - queryStartTime;
         console.log('📊 [TOOL] Database query completed:', { 
@@ -214,7 +197,11 @@ export const searchColumnsTools = {
         }
 
         console.log('👤 [TOOL] Authenticated user:', clerkUserId);
-        const user = await ensureUser(clerkUserId);
+        const userId = await getUserId(clerkUserId);
+        
+        if (!userId) {
+          throw new Error('Failed to get user');
+        }
 
         console.log('🔎 [TOOL] Building table query:', { tableName, schemaName });
         
@@ -251,7 +238,7 @@ export const searchColumnsTools = {
             )
           `)
           .ilike('table_name', tableName)
-          .eq('database_connections.user_id', user.id);
+          .eq('database_connections.user_id', userId);
 
         if (schemaName) {
           query = query.ilike('schema_name', schemaName);

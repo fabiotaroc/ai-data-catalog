@@ -2,36 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { encryptPassword, validateDatabaseConnection } from '@/lib/encryption';
 import { supabaseAdmin } from '@/lib/supabase';
-
-// Ensure user exists in database
-async function ensureUser(clerkUserId: string, email?: string, name?: string) {
-  const { data: existingUser } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('clerk_id', clerkUserId)
-    .single();
-
-  if (existingUser) {
-    return existingUser;
-  }
-
-  const { data: newUser, error } = await supabaseAdmin
-    .from('users')
-    .insert({
-      clerk_id: clerkUserId,
-      email,
-      name,
-    })
-    .select('id')
-    .single();
-
-  if (error) {
-    console.error('Error creating user:', error);
-    throw new Error('Failed to create user');
-  }
-
-  return newUser;
-}
+import { ensureUserExists } from '@/lib/user-utils';
 
 // GET - List all database connections for the user
 export async function GET(_request: NextRequest) {
@@ -46,7 +17,14 @@ export async function GET(_request: NextRequest) {
     }
 
     // Ensure user exists
-    const user = await ensureUser(clerkUserId);
+    const userId = await ensureUserExists(clerkUserId);
+    
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Failed to get user' },
+        { status: 500 }
+      );
+    }
 
     // Fetch connections using Supabase
     const { data: connections, error } = await supabaseAdmin
@@ -66,7 +44,7 @@ export async function GET(_request: NextRequest) {
         created_at,
         updated_at
       `)
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -121,7 +99,14 @@ export async function POST(request: NextRequest) {
     }
 
     // Ensure user exists
-    const user = await ensureUser(clerkUserId);
+    const userId = await ensureUserExists(clerkUserId);
+    
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Failed to get user' },
+        { status: 500 }
+      );
+    }
 
     // Encrypt the password
     const encryptedPassword = encryptPassword(password);
@@ -130,7 +115,7 @@ export async function POST(request: NextRequest) {
     const { data: connection, error } = await supabaseAdmin
       .from('database_connections')
       .insert({
-        user_id: user.id,
+        user_id: userId,
         name,
         host,
         port: parseInt(port),
@@ -201,14 +186,21 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Ensure user exists
-    const user = await ensureUser(clerkUserId);
+    const userId = await ensureUserExists(clerkUserId);
+    
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Failed to get user' },
+        { status: 500 }
+      );
+    }
 
     // Delete the connection (and cascade to related metadata)
     const { error } = await supabaseAdmin
       .from('database_connections')
       .delete()
       .eq('id', connectionId)
-      .eq('user_id', user.id);
+      .eq('user_id', userId);
 
     if (error) {
       console.error('Error deleting connection:', error);
@@ -271,7 +263,14 @@ export async function PUT(request: NextRequest) {
     }
 
     // Ensure user exists
-    const user = await ensureUser(clerkUserId);
+    const userId = await ensureUserExists(clerkUserId);
+    
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Failed to get user' },
+        { status: 500 }
+      );
+    }
 
     // Prepare update data
     const updateData: any = {
@@ -295,7 +294,7 @@ export async function PUT(request: NextRequest) {
       .from('database_connections')
       .update(updateData)
       .eq('id', id)
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .select(`
         id,
         name,

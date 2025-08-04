@@ -3,21 +3,7 @@ import { auth } from '@clerk/nextjs/server';
 import { Client } from 'pg';
 import { decryptPassword } from '@/lib/encryption';
 import { supabaseAdmin } from '@/lib/supabase';
-
-// Ensure user exists in database
-async function ensureUser(clerkUserId: string) {
-  const { data: existingUser } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('clerk_id', clerkUserId)
-    .single();
-
-  if (existingUser) {
-    return existingUser;
-  }
-
-  throw new Error('User not found');
-}
+import { getUserId } from '@/lib/user-utils';
 
 // Get list of tables used in dbt models and sources
 async function getRelevantTables(userId: string): Promise<Set<string>> {
@@ -125,14 +111,21 @@ export async function POST(request: NextRequest) {
     }
 
     // Ensure user exists
-    const user = await ensureUser(clerkUserId);
+    const userId = await getUserId(clerkUserId);
+    
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Failed to get user' },
+        { status: 500 }
+      );
+    }
 
     // Get connection details
     const { data: connection, error: connectionError } = await supabaseAdmin
       .from('database_connections')
       .select('*')
       .eq('id', connectionId)
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .single();
 
     if (connectionError || !connection) {
@@ -143,7 +136,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Get list of relevant tables from dbt models/sources
-    const relevantTables = await getRelevantTables(user.id);
+    const relevantTables = await getRelevantTables(userId);
 
     // Connect to user's database
     const client = new Client({

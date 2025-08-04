@@ -2,28 +2,7 @@ import { tool } from 'ai';
 import { z } from 'zod';
 import { auth } from '@clerk/nextjs/server';
 import { supabaseAdmin } from '@/lib/supabase';
-
-// Ensure user exists helper
-async function ensureUser(clerkUserId: string) {
-  console.log('🔐 [AUTH] Ensuring user exists for Clerk ID:', clerkUserId);
-  const startTime = Date.now();
-  
-  const { data: existingUser } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('clerk_id', clerkUserId)
-    .single();
-
-  const duration = Date.now() - startTime;
-  
-  if (existingUser) {
-    console.log('✅ [AUTH] User found:', { userId: existingUser.id, duration: `${duration}ms` });
-    return existingUser;
-  }
-
-  console.error('❌ [AUTH] User not found for Clerk ID:', clerkUserId);
-  throw new Error('User not found');
-}
+import { getUserId } from '@/lib/user-utils';
 
 export const searchDbtModelsTools = {
   searchDbtModelsBySQL: tool({
@@ -55,7 +34,11 @@ export const searchDbtModelsTools = {
         }
 
         console.log('👤 [TOOL] Authenticated user:', clerkUserId);
-        const user = await ensureUser(clerkUserId);
+        const userId = await getUserId(clerkUserId);
+        
+        if (!userId) {
+          throw new Error('Failed to get user');
+        }
 
         // Build search query based on search type
         console.log('🔎 [TOOL] Building search query for:', { searchType, searchTerm });
@@ -89,7 +72,7 @@ export const searchDbtModelsTools = {
               )
             )
           `)
-          .eq('user_id', user.id);
+          .eq('user_id', userId);
 
         // Apply search filters based on search type
         if (searchType === 'sql_content') {
@@ -272,7 +255,11 @@ export const searchDbtModelsTools = {
         }
 
         console.log('👤 [TOOL] Authenticated user:', clerkUserId);
-        const user = await ensureUser(clerkUserId);
+        const userId = await getUserId(clerkUserId);
+        
+        if (!userId) {
+          throw new Error('Failed to get user');
+        }
 
         console.log('🔎 [TOOL] Searching for dbt model...');
         
@@ -315,7 +302,7 @@ export const searchDbtModelsTools = {
               )
             )
           `)
-          .eq('user_id', user.id)
+          .eq('user_id', userId)
           .ilike('name', modelName);
 
         if (repository) {

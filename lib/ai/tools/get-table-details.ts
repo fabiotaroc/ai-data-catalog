@@ -2,28 +2,7 @@ import { tool } from 'ai';
 import { z } from 'zod';
 import { auth } from '@clerk/nextjs/server';
 import { supabaseAdmin } from '@/lib/supabase';
-
-// Ensure user exists helper
-async function ensureUser(clerkUserId: string) {
-  console.log('🔐 [AUTH] Ensuring user exists for Clerk ID:', clerkUserId);
-  const startTime = Date.now();
-  
-  const { data: existingUser } = await supabaseAdmin
-    .from('users')
-    .select('id')
-    .eq('clerk_id', clerkUserId)
-    .single();
-
-  const duration = Date.now() - startTime;
-  
-  if (existingUser) {
-    console.log('✅ [AUTH] User found:', { userId: existingUser.id, duration: `${duration}ms` });
-    return existingUser;
-  }
-
-  console.error('❌ [AUTH] User not found for Clerk ID:', clerkUserId);
-  throw new Error('User not found');
-}
+import { getUserId } from '@/lib/user-utils';
 
 export const getTableDetailsTools = {
   getTableDetails: tool({
@@ -53,7 +32,11 @@ export const getTableDetailsTools = {
         }
 
         console.log('👤 [TOOL] Authenticated user:', clerkUserId);
-        const user = await ensureUser(clerkUserId);
+        const userId = await getUserId(clerkUserId);
+        
+        if (!userId) {
+          throw new Error('Failed to get user');
+        }
 
         console.log('🔎 [TOOL] Building table details query:', { tableName, schemaName });
 
@@ -106,7 +89,7 @@ export const getTableDetailsTools = {
             )
           `)
           .ilike('table_name', tableName)
-          .eq('database_connections.user_id', user.id);
+          .eq('database_connections.user_id', userId);
 
         if (schemaName) {
           query = query.ilike('schema_name', schemaName);
@@ -339,7 +322,11 @@ export const getTableDetailsTools = {
         }
 
         console.log('👤 [TOOL] Authenticated user:', clerkUserId);
-        const user = await ensureUser(clerkUserId);
+        const userId = await getUserId(clerkUserId);
+        
+        if (!userId) {
+          throw new Error('Failed to get user');
+        }
 
         console.log('🔎 [TOOL] Finding target table...');
 
@@ -353,7 +340,7 @@ export const getTableDetailsTools = {
             column_metadata(column_name, data_type)
           `)
           .ilike('table_name', tableName)
-          .eq('database_connections.user_id', user.id);
+          .eq('database_connections.user_id', userId);
 
         if (schemaName) {
           targetQuery = targetQuery.ilike('schema_name', schemaName);
@@ -417,7 +404,7 @@ export const getTableDetailsTools = {
             column_metadata(column_name, data_type)
           `)
           .neq('id', targetTable.id)
-          .eq('database_connections.user_id', user.id);
+          .eq('database_connections.user_id', userId);
 
         const allTablesQueryDuration = Date.now() - allTablesQueryStart;
         console.log('📊 [TOOL] All tables query completed:', { 
