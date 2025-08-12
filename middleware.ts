@@ -1,11 +1,13 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
-// All routes should be protected
-const isProtectedRoute = createRouteMatcher(["/(.*)"]);
+// Mark public routes (no auth required)
+const isPublicRoute = createRouteMatcher([
+  "/api/keep-alive",
+]);
 
 export default clerkMiddleware(async (auth, req) => {
   // Protect all routes except public ones
-  if (isProtectedRoute(req)) {
+  if (!isPublicRoute(req)) {
     await auth.protect();
   }
 });
