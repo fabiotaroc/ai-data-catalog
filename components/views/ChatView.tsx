@@ -99,13 +99,23 @@ export function ChatView() {
             content: pendingUserMessage,
             metadata: null
           });
+          console.log('💾 [SAVE] Adding user message to save queue:', pendingUserMessage.slice(0, 50) + '...');
+        } else {
+          console.warn('⚠️ [SAVE] No pending user message found when saving assistant response');
         }
         
-        // Add assistant message
+        // Add assistant message with complete structure
         messagesToSave.push({
           role: 'assistant' as const,
           content: message.content,
-          metadata: usage ? { usage, finishReason } : null
+          metadata: {
+            ...(usage ? { usage, finishReason } : {}),
+            // Save the complete AI SDK message structure
+            parts: message.parts || null,
+            // Store any additional message properties that might be useful for reconstruction
+            messageType: (message as any).messageType || null,
+            annotations: (message as any).annotations || null
+          }
         });
         
         try {
@@ -141,7 +151,9 @@ export function ChatView() {
         role: msg.role,
         content: msg.content,
         createdAt: new Date(msg.created_at),
-        // Add any additional properties that useChat expects
+        // Restore the complete AI SDK message structure from metadata
+        ...(msg.metadata?.parts && { parts: msg.metadata.parts }),
+        ...(msg.metadata?.annotations && { annotations: msg.metadata.annotations }),
       }));
       setMessages(convertedMessages);
       setIsHistoryOpen(false);
@@ -166,7 +178,9 @@ export function ChatView() {
     if (!input.trim()) return;
     
     // Store the user message for later saving
-    setPendingUserMessage(input.trim());
+    const userMessage = input.trim();
+    setPendingUserMessage(userMessage);
+    console.log('📝 [SUBMIT] Stored pending user message:', userMessage.slice(0, 50) + '...');
     
     // If no current session, create one first
     if (!currentSessionId) {
@@ -394,29 +408,34 @@ export function ChatView() {
                       ? 'bg-primary text-primary-foreground ml-auto' 
                       : 'bg-muted'
                   }`}>
-                    {message.role === 'assistant' && message.reasoning && (
-                      <ReasoningBox reasoningText={message.reasoning} />
-                    )}
-                    
                     {message.role === 'assistant' && message.parts ? (
                       <div className="space-y-1">
                         {message.parts.map((part, index: number) => {
-                          if (part.type === 'text') {
-                            return (
-                              <div key={index} className="text-sm">
-                                <Markdown>{part.text}</Markdown>
-                              </div>
-                            );
-                          } else if (part.type === 'tool-invocation') {
-                            return (
-                              <SingleToolCall 
-                                key={part.toolInvocation?.toolCallId || index}
-                                toolInvocation={part.toolInvocation}
-                                isCollapsedByDefault={true}
-                              />
-                            );
+                          switch (part.type) {
+                            case 'text':
+                              return (
+                                <div key={index} className="text-sm">
+                                  <Markdown>{part.text}</Markdown>
+                                </div>
+                              );
+                            case 'tool-invocation':
+                              return (
+                                <SingleToolCall 
+                                  key={part.toolInvocation?.toolCallId || index}
+                                  toolInvocation={part.toolInvocation}
+                                  isCollapsedByDefault={true}
+                                />
+                              );
+                            case 'reasoning':
+                              return (
+                                <ReasoningBox 
+                                  key={index}
+                                  reasoningText={part.reasoning} 
+                                />
+                              );
+                            default:
+                              return null;
                           }
-                          return null;
                         })}
                         {/* Fallback to message.content if no text parts found */}
                         {!message.parts.some((part: { type: string }) => part.type === 'text') && message.content && (

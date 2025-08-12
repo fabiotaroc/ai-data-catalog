@@ -66,6 +66,13 @@ export async function POST(
       metadata: msg.metadata || null
     }));
 
+    console.log('💾 [DB] Preparing to save messages:', {
+      chatId,
+      messageCount: messagesToInsert.length,
+      roles: messagesToInsert.map(m => m.role),
+      contentPreview: messagesToInsert.map(m => m.content.slice(0, 50) + '...')
+    });
+
     // Insert all messages
     const { data: insertedMessages, error: insertError } = await supabase
       .from('chat_messages')
