@@ -113,8 +113,11 @@ export function ChatView() {
             // Save the complete AI SDK message structure
             parts: message.parts || null,
             // Store any additional message properties that might be useful for reconstruction
-            messageType: (message as any).messageType || null,
-            annotations: (message as any).annotations || null
+            messageType:
+              typeof (message as { messageType?: unknown }).messageType === 'string'
+                ? (message as { messageType?: string }).messageType ?? null
+                : null,
+            annotations: (message as { annotations?: unknown }).annotations ?? null
           }
         });
         
