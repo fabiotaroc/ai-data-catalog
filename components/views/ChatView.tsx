@@ -224,7 +224,7 @@ export function ChatView() {
             </div>
           </CardHeader>
           <CardContent className="flex-1 p-0 overflow-hidden">
-            <ScrollArea className="h-full px-4">
+            <ScrollArea className="h-full px-4 w-full max-w-full">
               {historyLoading ? (
                 <div className="flex items-center justify-center py-8">
                   <Spinner className="w-6 h-6" />
@@ -236,19 +236,19 @@ export function ChatView() {
                   <p className="text-xs mt-1">Start a conversation to see it here</p>
                 </div>
               ) : (
-                <div className="space-y-2 pb-4">
+                <div className="space-y-2 pb-4 w-full max-w-full overflow-hidden">
                   {sessions.map((session) => (
                     <div
                       key={session.id}
-                      className={`group p-2.5 rounded-lg border cursor-pointer transition-all hover:bg-muted/50 ${
+                      className={`group p-2.5 rounded-lg border cursor-pointer transition-all hover:bg-muted/50 w-full max-w-full overflow-hidden ${
                         currentSessionId === session.id 
                           ? 'bg-primary/10 border-primary/20' 
                           : 'hover:border-border'
                       }`}
                       onClick={() => handleLoadChat(session)}
                     >
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between w-full max-w-full overflow-hidden">
+                        <div className="flex-1 min-w-0 max-w-[calc(100%-3rem)]">
                           <p className="text-sm font-medium truncate leading-tight">
                             {session.title}
                           </p>
