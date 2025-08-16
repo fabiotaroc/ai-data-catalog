@@ -97,7 +97,7 @@ export function DataLineageView() {
     const deps: Array<{id: string, name: string, type: string, sourceType?: string, isResolved?: boolean}> = [];
     
     // Add ref() and source() dependencies
-    model.dependencies.forEach((dep, index) => {
+    (model.dependencies ?? []).forEach((dep, index) => {
       // Check if this is a source reference (contains a dot and matches a source table)
       if (dep.includes('.')) {
         const [schemaName, tableName] = dep.split('.');
@@ -173,6 +173,7 @@ export function DataLineageView() {
   const columnData = getSelectedColumnData();
   const selectedDataset = getSelectedDataset();
   const isDbtModel = selectedDataset?.type === 'model';
+  const modelDependencies = isDbtModel ? (((selectedDataset?.source as DbtModel)?.dependencies) ?? []) : [];
 
   return (
     <div className="space-y-6">
@@ -304,7 +305,7 @@ export function DataLineageView() {
                     {(selectedDataset.source as DbtModel).materializations || 'table'}
                   </Badge>
                   <Badge variant="secondary">
-                    {(selectedDataset.source as DbtModel).dependencies.length} dependencies
+                    {modelDependencies.length} dependencies
                   </Badge>
                   <Badge variant="secondary">
                     {selectedDataset.columns.length} columns
@@ -313,7 +314,7 @@ export function DataLineageView() {
               </div>
 
               {/* Dependencies Flow */}
-              {(selectedDataset.source as DbtModel).dependencies.length > 0 ? (
+              {modelDependencies.length > 0 ? (
                 <div className="space-y-4">
                   <h4 className="font-medium">Model Dependencies</h4>
                   <div className="overflow-x-auto">
@@ -541,7 +542,7 @@ export function DataLineageView() {
         <Card>
           <CardContent className="p-4">
             <div className="text-2xl font-bold">
-              {dbtModels.reduce((sum, m) => sum + m.dependencies.length, 0)}
+              {dbtModels.reduce((sum, m) => sum + ((m.dependencies ?? []).length), 0)}
             </div>
             <p className="text-sm text-muted-foreground">Dependencies</p>
           </CardContent>
